@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>P2P Share</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <svg viewBox="0 0 24 24" class="mark" aria-hidden="true"><path d="M5 12h14"/><circle cx="5" cy="12" r="3"/><circle cx="19" cy="12" r="3"/></svg>
+      <span>P2P Share</span>
+    </div>
+    <nav>
+      <button class="tab" data-view="home" aria-current="page">Transferts</button>
+      <button class="tab" data-view="history">Historique</button>
+    </nav>
+    <div class="dest">
+      <button class="quiet" id="open-dir" title="Ouvrir le dossier de réception"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span id="dir-path"></span></button>
+      <button class="quiet" id="change-dir">Changer</button>
+    </div>
+    <button id="update" title="Rechercher une mise à jour">Mettre à jour</button>
+  </header>
+
+  <main id="home">
+    <section id="active" aria-label="Transferts en cours"></section>
+
+    <div class="start">
+      <section class="panel" aria-labelledby="send-title">
+        <h2 id="send-title">Envoyer</h2>
+        <div class="drop">
+          <p>Glissez des fichiers ou un dossier ici</p>
+          <div class="row">
+            <button class="secondary" id="pick-files">Choisir des fichiers</button>
+            <button class="secondary" id="pick-folder">Choisir un dossier</button>
+          </div>
+        </div>
+        <ul id="picked"></ul>
+        <button class="primary" id="share" disabled>Créer un code</button>
+      </section>
+
+      <section class="panel" aria-labelledby="receive-title">
+        <h2 id="receive-title">Recevoir</h2>
+        <form id="join">
+          <label for="code">Code donné par l'expéditeur</label>
+          <input id="code" autocomplete="off" spellcheck="false" maxlength="11" placeholder="XXXXX-XXXXX">
+          <button class="primary" type="submit" disabled id="join-button">Rejoindre</button>
+          <p class="error" id="join-error" role="alert"></p>
+        </form>
+        <p class="note">Vous verrez la liste des fichiers avant de les accepter</p>
+      </section>
+    </div>
+
+  </main>
+
+  <main id="history" hidden>
+    <div class="history-head">
+      <h2>Historique</h2>
+      <button class="quiet" id="clear-history">Tout effacer</button>
+    </div>
+    <ul id="history-list"></ul>
+  </main>
+
+  <p id="toast" role="status"></p>
+  <script src="app.js"></script>
+</body>
+</html>
