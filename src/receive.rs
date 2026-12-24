@@ -308,8 +308,12 @@ async fn receive_data(t: &Transfer, rx: &mut RecvStream, jobs: Vec<Job>) -> Resu
     }
     drop(blocks);
     // Toujours attendre : tout doit être sur le disque avant une reprise ou une suppression.
-    writer.await.map_err(io::Error::other)??;
-    if cut { Err(Stop::Network) } else { Ok(()) }
+    let complete = writer.await.map_err(io::Error::other)??;
+    match (complete, cut) {
+        (true, false) => Ok(()),
+        (_, true) => Err(Stop::Network),
+        (false, false) => Err(Stop::Fatal(Phase::Failed, "réception incomplète".into())),
+    }
 }
 
 /// Sort les fichiers vérifiés de la zone d'attente, sans rien écraser.

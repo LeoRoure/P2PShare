@@ -9,7 +9,7 @@ use std::time::Duration;
 use iroh::endpoint::{Connection, RecvStream, SendStream};
 use iroh::protocol::{AcceptError, ProtocolHandler, Router};
 use iroh::EndpointId;
-use tokio::sync::{Notify, mpsc};
+use tokio::sync::{Notify, Semaphore, mpsc};
 
 use crate::engine::{Control, Engine, Network, Phase, Transfer, bind};
 use crate::files::{self, FileEntry, invalid};
@@ -33,6 +33,8 @@ struct Share {
     serving: tokio::sync::Mutex<()>,
     finished: Notify,
     keys: code::Keys,
+    /// Limite les connexions qui ne se sont pas encore présentées.
+    greetings: Semaphore,
     id: EndpointId,
 }
 
@@ -81,6 +83,7 @@ async fn serve_share(
         serving: Default::default(),
         finished: Notify::new(),
         keys,
+        greetings: Semaphore::new(16),
         id: endpoint.id(),
     });
     let router = Router::builder(endpoint.clone())
@@ -161,8 +164,14 @@ impl ProtocolHandler for Handler {
         let t = &share.transfer;
         let remote = conn.remote_id();
         // Avant tout le reste : sans le code, on n'apprend rien et on ne bloque personne.
-        let greeted = tokio::time::timeout(GREETING, greet(share, &conn, remote)).await;
-        let Ok(Ok(guest)) = greeted else {
+        let greeted = match share.greetings.try_acquire() {
+            Ok(_slot) => tokio::time::timeout(GREETING, greet(share, &conn, remote))
+                .await
+                .ok()
+                .and_then(Result::ok),
+            Err(_) => None,
+        };
+        let Some(guest) = greeted else {
             wire::close(&conn, wire::ERROR);
             return Ok(());
         };

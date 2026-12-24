@@ -129,9 +129,13 @@ impl Read for Blocks {
     }
 }
 
-/// Écrit et vérifie les fichiers. Si le flux s'arrête avant la fin, ce qui est arrivé
-/// reste sur le disque pour la reprise.
-pub fn write_files(jobs: Vec<Job>, rx: Receiver<Vec<u8>>, done: Arc<AtomicU64>) -> io::Result<()> {
+/// Écrit et vérifie les fichiers. Renvoie vrai seulement si tous sont complets et vérifiés.
+/// Si le flux s'arrête avant, ce qui est arrivé reste sur le disque pour la reprise.
+pub fn write_files(
+    jobs: Vec<Job>,
+    rx: Receiver<Vec<u8>>,
+    done: Arc<AtomicU64>,
+) -> io::Result<bool> {
     let mut blocks = Blocks {
         rx,
         block: Vec::new(),
@@ -139,7 +143,7 @@ pub fn write_files(jobs: Vec<Job>, rx: Receiver<Vec<u8>>, done: Arc<AtomicU64>) 
     };
     let mut buf = vec![0u8; CHUNK];
     let mut created = PathBuf::new();
-    for job in jobs {
+    for job in &jobs {
         if let Some(parent) = job.path.parent()
             && parent != created
         {
@@ -160,7 +164,7 @@ pub fn write_files(jobs: Vec<Job>, rx: Receiver<Vec<u8>>, done: Arc<AtomicU64>) 
             let want = left.min(buf.len() as u64) as usize;
             let n = blocks.read(&mut buf[..want])?;
             if n == 0 {
-                return Ok(());
+                return Ok(false);
             }
             file.write_all(&buf[..n])?;
             hasher.update(&buf[..n]);
@@ -170,7 +174,7 @@ pub fn write_files(jobs: Vec<Job>, rx: Receiver<Vec<u8>>, done: Arc<AtomicU64>) 
         let mut expected = [0u8; HASH];
         match blocks.read_exact(&mut expected) {
             Ok(()) => {}
-            Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => return Ok(()),
+            Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => return Ok(false),
             Err(e) => return Err(e),
         }
         if hasher.finalize().as_bytes() != &expected {
@@ -180,18 +184,29 @@ pub fn write_files(jobs: Vec<Job>, rx: Receiver<Vec<u8>>, done: Arc<AtomicU64>) 
                 "un fichier est arrivé corrompu : relancez la réception",
             ));
         }
-        drop(file);
-        mark_untrusted(&job.path);
     }
-    Ok(())
+    mark_untrusted(&jobs);
+    Ok(true)
 }
 
 /// Windows avertit avant de lancer un fichier marqué comme venant d'Internet.
 /// Sans effet sur les disques qui ne gèrent pas ces marques (FAT32, exFAT).
-fn mark_untrusted(path: &std::path::Path) {
-    if cfg!(windows) {
-        let mut stream = path.as_os_str().to_owned();
-        stream.push(":Zone.Identifier");
-        let _ = fs::write(stream, "[ZoneTransfer]\r\nZoneId=3\r\n");
+/// En parallèle : l'antivirus examine chaque marque, ce qui est lent pour des milliers
+/// de petits fichiers.
+fn mark_untrusted(jobs: &[Job]) {
+    if !cfg!(windows) || jobs.is_empty() {
+        return;
     }
+    let threads = std::thread::available_parallelism().map_or(4, |n| n.get()).min(16);
+    std::thread::scope(|scope| {
+        for part in jobs.chunks(jobs.len().div_ceil(threads)) {
+            scope.spawn(move || {
+                for job in part {
+                    let mut stream = job.path.as_os_str().to_owned();
+                    stream.push(":Zone.Identifier");
+                    let _ = fs::write(stream, "[ZoneTransfer]\r\nZoneId=3\r\n");
+                }
+            });
+        }
+    });
 }

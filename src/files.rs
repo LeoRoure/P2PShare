@@ -9,6 +9,8 @@ use std::time::UNIX_EPOCH;
 use serde::{Deserialize, Serialize};
 
 pub const MAX_FILES: usize = 100_000;
+/// 1 Po : au-delà, la liste est forcément fausse, et les calculs de taille pourraient déborder.
+const MAX_TOTAL: u64 = 1 << 50;
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct FileEntry {
@@ -97,6 +99,7 @@ pub fn validate(files: &[FileEntry]) -> io::Result<u64> {
         }
         total = total
             .checked_add(f.size)
+            .filter(|t| *t <= MAX_TOTAL)
             .ok_or_else(|| invalid("liste de fichiers invalide"))?;
     }
     Ok(total)
@@ -176,6 +179,17 @@ pub fn free_path(dir: &Path, name: &str) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn refuses_absurd_sizes() {
+        let file = |path: &str, size| FileEntry {
+            path: path.into(),
+            size,
+            modified: 0,
+        };
+        assert!(validate(&[file("a", 40), file("b", u64::MAX - 63)]).is_err());
+        assert!(validate(&[file("a", MAX_TOTAL)]).is_ok());
+    }
 
     #[test]
     fn refuses_dangerous_paths() {

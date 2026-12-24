@@ -209,11 +209,19 @@ pub struct Engine {
 
 pub(crate) async fn bind(network: &Network, key: Option<SecretKey>) -> io::Result<Endpoint> {
     // Fenêtres élargies : sinon le débit s'effondre sur les liaisons lointaines.
-    let transport = QuicTransportConfig::builder()
-        .stream_receive_window(VarInt::from_u32(16 * 1024 * 1024))
-        .receive_window(VarInt::from_u32(32 * 1024 * 1024))
-        .send_window(32 * 1024 * 1024)
-        .build();
+    let transport = QuicTransportConfig::builder().send_window(32 * 1024 * 1024);
+    let transport = if key.is_some() {
+        transport
+            .stream_receive_window(VarInt::from_u32(1024 * 1024))
+            .receive_window(VarInt::from_u32(1024 * 1024))
+            .max_concurrent_bidi_streams(VarInt::from_u32(1))
+            .max_concurrent_uni_streams(VarInt::from_u32(0))
+    } else {
+        transport
+            .stream_receive_window(VarInt::from_u32(16 * 1024 * 1024))
+            .receive_window(VarInt::from_u32(32 * 1024 * 1024))
+    }
+    .build();
     let mut builder = match network {
         Network::Internet => Endpoint::builder(presets::N0),
         Network::RelayOnly => Endpoint::builder(presets::N0).clear_ip_transports(),
