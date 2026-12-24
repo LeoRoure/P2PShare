@@ -2,6 +2,12 @@
 // La clé est le texte français ; chaque ligne donne l'anglais, l'espagnol et l'allemand.
 const LANGUAGES = { fr: "Français", en: "English", es: "Español", de: "Deutsch" };
 const TRANSLATIONS = {
+  "Déposez vos fichiers ici": ["Drop your files here", "Suelta tus archivos aquí", "Dateien hier ablegen"],
+  "Directement d'un PC à l'autre, chiffré de bout en bout": ["Straight from one PC to another, end-to-end encrypted", "Directo de un PC a otro, cifrado de extremo a extremo", "Direkt von PC zu PC, Ende-zu-Ende verschlüsselt"],
+  "Envoyer des fichiers": ["Send files", "Enviar archivos", "Dateien senden"],
+  "Recevoir avec un code": ["Receive with a code", "Recibir con un código", "Mit Code empfangen"],
+  "Retour": ["Back", "Volver", "Zurück"],
+  "Dossier de réception": ["Download folder", "Carpeta de recepción", "Empfangsordner"],
   "Transferts": ["Transfers", "Transferencias", "Übertragungen"],
   "Historique": ["History", "Historial", "Verlauf"],
   "Paramètres": ["Settings", "Ajustes", "Einstellungen"],

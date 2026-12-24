@@ -10,6 +10,7 @@ const ICONS = {
   x: "M6 6l12 12 M18 6 6 18",
   up: "M12 19V5 M6 11l6-6 6 6",
   down: "M12 5v14 M6 13l6 6 6-6",
+  monitor: "M3 5h18v11H3z M9 20h6 M12 16v4",
 };
 
 function icon(name) {
@@ -74,11 +75,18 @@ function show(view) {
     if (tab.dataset.view === view) tab.setAttribute("aria-current", "page");
     else tab.removeAttribute("aria-current");
   }
-  $("home").hidden = view !== "home";
-  $("history").hidden = view !== "history";
-  $("settings").hidden = view !== "settings";
+  for (const id of ["home", "history", "settings"]) $(id).hidden = view !== id;
+  $("live").hidden = view !== "home";
 }
-for (const tab of document.querySelectorAll(".tab")) tab.onclick = () => show(tab.dataset.view);
+// Recliquer sur l'onglet ouvert ramène à l'accueil.
+for (const tab of document.querySelectorAll(".tab")) {
+  tab.onclick = () => show(tab.getAttribute("aria-current") && !tab.matches(".brand") ? "home" : tab.dataset.view);
+}
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  if ($("home").hidden) show("home");
+  else home();
+});
 
 /* Envoyer */
 const picked = new Map();
@@ -93,6 +101,7 @@ function renderPicked() {
       el("span", { className: "name", textContent: item.name }),
       el("span", { className: "size", textContent: item.size === null ? t("Dossier") : bytes(item.size) }),
       iconButton("x", t("Retirer {name}", { name: item.name }), () => { picked.delete(item.path); renderPicked(); }))));
+  stage();
   updateSend();
 }
 let mode = "files";
@@ -105,21 +114,44 @@ function updateSend() {
 }
 function setMode(next) {
   mode = next;
-  for (const b of document.querySelectorAll(".segmented button")) b.setAttribute("aria-pressed", b.dataset.mode === mode);
-  $("drop").hidden = $("picked").hidden = mode === "text";
-  $("message").hidden = mode !== "text";
+  stage();
   updateSend();
+}
+// La carte ne montre qu'une étape à la fois.
+let joining = false;
+function stage() {
+  $("home").dataset.state = joining ? "join" : mode === "text" ? "text" : picked.size ? "files" : "idle";
+}
+function home() {
+  joining = false;
+  picked.clear();
+  $("message").value = "";
+  mode = "files";
+  renderPicked();
+}
+function receive() {
+  joining = true;
+  stage();
+  codeInput.focus();
 }
 function sent() {
   if (mode === "text") $("message").value = "";
   else picked.clear();
   renderPicked();
   refresh();
+  scrollTo(0, 0);
 }
-for (const b of document.querySelectorAll(".segmented button")) b.onclick = () => setMode(b.dataset.mode);
+$("write-text").onclick = () => { setMode("text"); $("message").focus(); };
+$("discard").onclick = $("back").onclick = home;
+$("receive-mode").onclick = receive;
+$("add-files").onclick = () => pick(false);
 $("message").addEventListener("input", updateSend);
-$("pick-files").onclick = async () => addPicked(await call("pick", { folder: false }));
-$("pick-folder").onclick = async () => addPicked(await call("pick", { folder: true }));
+async function pick(folder) {
+  setMode("files");
+  addPicked(await call("pick", { folder }));
+}
+$("pick-files").onclick = () => pick(false);
+$("pick-folder").onclick = () => pick(true);
 $("share").onclick = async () => {
   await call("share", { ...payload(), multi: $("multi").checked });
   sent();
@@ -129,6 +161,7 @@ listen("tauri://drag-leave", () => document.body.classList.remove("dragging"));
 listen("tauri://drag-drop", async (e) => {
   document.body.classList.remove("dragging");
   addPicked(await call("describe", { paths: e.payload.paths }));
+  joining = false;
   show("home");
   setMode("files");
 });
@@ -172,6 +205,7 @@ $("join").onsubmit = async (e) => {
   try {
     await invoke("join", { code: codeInput.value });
     setCode("");
+    home();
     refresh();
   } catch (error) {
     $("join-error").textContent = t(String(error));
@@ -272,9 +306,9 @@ function buildCard(x) {
       track.append(el("span", { className: "via", textContent: x.relayed ? t("via relais") : t("direct") }));
     }
     card.append(el("div", { className: "route" },
-      el("div", { className: "node", title: from }, el("span", { textContent: from })),
+      el("div", { className: "node", title: from }, icon("monitor"), el("span", { textContent: from })),
       track,
-      el("div", { className: "node", title: to }, el("span", { textContent: to }))));
+      el("div", { className: "node", title: to }, icon("monitor"), el("span", { textContent: to }))));
   }
 
   const asking = x.incoming && x.phase === "consent";
@@ -394,12 +428,6 @@ function renderHistory(history) {
       el("span", { className: `state ${e.phase}`, textContent: t(ENDINGS[e.phase]) + (e.total ? `, ${bytes(e.total)}` : "") }),
       tools);
   });
-  $("recent-list").replaceChildren(...(history.length ? history.slice(0, 10).map((e) => {
-    const name = nameOf(e) ?? title(e.label);
-    return el("li", { className: "file", title: name }, icon(e.incoming ? "down" : "up"),
-      el("span", { className: "name", textContent: name }),
-      el("span", { className: `size ${e.phase}`, textContent: t(ENDINGS[e.phase]) }));
-  }) : [el("li", { className: "hint", textContent: t("Vos transferts terminés apparaîtront ici") })]));
   $("history-list").replaceChildren(...(rows.length ? rows
     : [el("li", { className: "empty", textContent: t("Vos transferts terminés apparaîtront ici") })]));
 }
@@ -433,11 +461,14 @@ function renderDevices() {
   $("devices").replaceChildren(...devices.map((d) =>
     el("li", {}, el("span", { textContent: d.name }), button(t("Oublier"), "quiet", act("forget", { device: d.id })))));
   $("send-to").hidden = devices.length === 0;
-  $("send-devices").replaceChildren(...devices.map((d) =>
-    button(d.name, "secondary", async () => {
+  $("send-devices").replaceChildren(...devices.map((d) => {
+    const row = button("", "device", async () => {
       await call("send_to", { device: d.id, ...payload() });
       sent();
-    })));
+    });
+    row.append(icon("monitor"), el("span", { textContent: d.name }));
+    return row;
+  }));
   updateSend();
 }
 const LIMITS = [0, 1, 5, 10, 25, 50];
@@ -553,6 +584,7 @@ async function refresh() {
     if (document.activeElement !== $("limit")) $("limit").value = state.limit;
     if (state.link) {
       show("home");
+      receive();
       setCode(state.link);
       $("join-button").focus();
     }
@@ -574,6 +606,14 @@ async function refresh() {
     timer = setTimeout(refresh, delay);
   }
 }
+// Coller du texte sur l'accueil ouvre directement l'envoi de texte.
+document.addEventListener("paste", (e) => {
+  const text = e.clipboardData.getData("text");
+  if ($("home").hidden || $("home").dataset.state !== "idle" || !text) return;
+  e.preventDefault();
+  $("message").value = text.slice(0, $("message").maxLength);
+  setMode("text");
+});
 applyTheme();
 applyLanguage();
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });

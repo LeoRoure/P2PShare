@@ -9,80 +9,69 @@
 </head>
 <body>
   <header>
-    <div class="brand">
+    <button type="button" class="tab brand" data-view="home" aria-current="page">
       <img class="mark" src="logo.png" alt="" width="28" height="28">
       <span>P2P Share</span>
-    </div>
-    <nav>
-      <button class="tab" data-view="home" aria-current="page" data-i18n>Transferts</button>
-      <button class="tab" data-view="history" data-i18n>Historique</button>
-      <button class="tab" data-view="settings" data-i18n>Paramètres</button>
-    </nav>
-    <div class="dest">
-      <button class="quiet" id="open-dir" title="Ouvrir le dossier de réception" data-i18n-title><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span id="dir-path"></span></button>
-      <button class="quiet" id="change-dir" data-i18n>Changer</button>
-    </div>
+    </button>
+    <button class="quiet" id="open-dir" title="Ouvrir le dossier de réception" data-i18n-title><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span id="dir-path"></span></button>
     <button id="update" title="Rechercher une mise à jour" data-i18n hidden>Mettre à jour</button>
+    <button type="button" class="tab quiet icon" data-view="history" title="Historique" aria-label="Historique" data-i18n-title><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M12 7v5l3 2"/></svg></button>
+    <button type="button" class="tab quiet icon" data-view="settings" title="Paramètres" aria-label="Paramètres" data-i18n-title><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10 M18 7h2 M4 17h2 M10 17h10 M16 5v4 M8 15v4"/></svg></button>
   </header>
 
-  <main id="home">
+  <div id="live">
     <section id="active" aria-label="Transferts en cours"></section>
     <section id="texts" aria-label="Textes reçus"></section>
+  </div>
 
-    <div class="start">
-      <section class="panel" aria-labelledby="send-title">
-        <div class="panel-head">
-          <h2 id="send-title" data-i18n>Envoyer</h2>
-          <div class="segmented" role="group">
-            <button type="button" data-mode="files" aria-pressed="true" data-i18n>Fichiers</button>
-            <button type="button" data-mode="text" aria-pressed="false" data-i18n>Texte ou lien</button>
-          </div>
+  <main id="home" data-state="idle">
+    <section class="stage">
+      <div class="idle">
+        <span class="badge"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4 M7 9l5-5 5 5 M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg></span>
+        <h1 data-i18n>Déposez vos fichiers ici</h1>
+        <p data-i18n>Directement d'un PC à l'autre, chiffré de bout en bout</p>
+        <div class="row">
+          <button type="button" class="primary" id="pick-files" data-i18n>Envoyer des fichiers</button>
+          <button type="button" class="secondary" id="receive-mode" data-i18n>Recevoir avec un code</button>
         </div>
-        <div class="drop" id="drop">
-          <span class="art art-send" aria-hidden="true"></span>
-          <p data-i18n>Glissez des fichiers ou un dossier ici</p>
-          <div class="row">
-            <button class="secondary" id="pick-files" data-i18n>Choisir des fichiers</button>
-            <button class="secondary" id="pick-folder" data-i18n>Choisir un dossier</button>
-          </div>
+        <div class="row more">
+          <button type="button" class="quiet" id="pick-folder" data-i18n>Dossier</button>
+          <button type="button" class="quiet" id="write-text" data-i18n>Texte ou lien</button>
         </div>
+      </div>
+
+      <div class="compose">
         <ul id="picked"></ul>
-        <textarea id="message" maxlength="20000" spellcheck="false" placeholder="Collez un mot de passe, une adresse, un lien" data-i18n-placeholder hidden></textarea>
+        <textarea id="message" maxlength="20000" spellcheck="false" placeholder="Collez un mot de passe, une adresse, un lien" data-i18n-placeholder></textarea>
+        <label class="check"><input type="checkbox" id="multi"><span data-i18n>Plusieurs destinataires avec le même code</span></label>
         <div class="send-foot">
-          <label class="check"><input type="checkbox" id="multi"><span data-i18n>Plusieurs destinataires avec le même code</span></label>
-          <button class="primary" id="share" data-i18n disabled>Créer un code</button>
+          <button type="button" class="quiet" id="discard" data-i18n>Annuler</button>
+          <button type="button" class="secondary" id="add-files" data-i18n>Choisir des fichiers</button>
+          <button type="button" class="primary" id="share" data-i18n disabled>Créer un code</button>
         </div>
         <div id="send-to" hidden>
           <span data-i18n>Ou envoyer directement à</span>
           <div class="row" id="send-devices"></div>
         </div>
-      </section>
+      </div>
 
-      <section class="panel" aria-labelledby="receive-title">
-        <div class="panel-head"><h2 id="receive-title" data-i18n>Recevoir</h2></div>
-        <form id="join">
-          <span class="art art-receive" aria-hidden="true"></span>
-          <label for="code" data-i18n>Code donné par l'expéditeur</label>
-          <div class="code-field">
-            <div class="cells" id="code-cells" aria-hidden="true"></div>
-            <input id="code" autocomplete="off" spellcheck="false" maxlength="11">
-          </div>
-          <button class="primary" type="submit" disabled id="join-button" data-i18n>Rejoindre</button>
-          <p class="error" id="join-error" role="alert"></p>
-        </form>
-        <p class="note" data-i18n>Vous verrez la liste des fichiers avant de les accepter</p>
-      </section>
-
-      <section class="panel recent" aria-labelledby="recent-title">
-        <div class="panel-head"><h2 id="recent-title" data-i18n>Derniers transferts</h2></div>
-        <ul id="recent-list"></ul>
-      </section>
-    </div>
-
+      <form id="join">
+        <h1 data-i18n>Recevoir</h1>
+        <label for="code" data-i18n>Code donné par l'expéditeur</label>
+        <div class="code-field">
+          <div class="cells" id="code-cells" aria-hidden="true"></div>
+          <input id="code" autocomplete="off" spellcheck="false" maxlength="11">
+        </div>
+        <button class="primary" type="submit" disabled id="join-button" data-i18n>Rejoindre</button>
+        <p class="error" id="join-error" role="alert"></p>
+        <button type="button" class="quiet" id="back" data-i18n>Retour</button>
+      </form>
+    </section>
   </main>
 
   <main id="history" hidden>
     <div class="history-head">
+      <button type="button" class="tab quiet back" data-view="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5 M11 6l-6 6 6 6"/></svg><span data-i18n>Retour</span></button>
       <h2 data-i18n>Historique</h2>
       <button class="quiet" id="clear-history" data-i18n>Tout effacer</button>
     </div>
@@ -90,7 +79,10 @@
   </main>
 
   <main id="settings" hidden>
-    <h2 data-i18n>Paramètres</h2>
+    <div class="history-head">
+      <button type="button" class="tab quiet back" data-view="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5 M11 6l-6 6 6 6"/></svg><span data-i18n>Retour</span></button>
+      <h2 data-i18n>Paramètres</h2>
+    </div>
     <div class="settings">
       <label class="setting" for="language">
         <span data-i18n>Langue</span>
@@ -125,6 +117,10 @@
           <button class="secondary" id="pair" data-i18n>Ajouter un appareil</button>
           <p class="hint" data-i18n>Sur l'autre PC, saisissez le code affiché puis acceptez. Vos deux PC pourront ensuite s'envoyer sans code, tant que l'application est ouverte.</p>
         </div>
+      </div>
+      <div class="setting">
+        <span data-i18n>Dossier de réception</span>
+        <div><button type="button" class="secondary" id="change-dir" data-i18n>Changer</button></div>
       </div>
       <div class="setting">
         <span data-i18n>Version</span>
