@@ -1,6 +1,6 @@
 [package]
 name = "p2pshare"
-version = "1.0.0"
+version = "1.0.1"
 authors = ["Léo Roure"]
 description = "Partage de fichiers de PC à PC avec un code temporaire"
 edition = "2024"
@@ -11,6 +11,7 @@ iroh-mdns-address-lookup = "0.6"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "fs", "io-util", "sync", "time"] }
 tauri = { version = "2", features = ["custom-protocol"] }
 tauri-plugin-dialog = "2"
+tauri-plugin-single-instance = "2"
 tauri-plugin-updater = "2"
 argon2 = "0.5"
 blake3 = "1.8"

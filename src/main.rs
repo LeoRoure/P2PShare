@@ -122,7 +122,19 @@ fn open_folder(engine: App, id: Option<u64>) -> Result<(), String> {
 }
 
 fn main() {
-    let app = tauri::Builder::default()
+    let mut builder = tauri::Builder::default();
+    // Une seule fenêtre : un second lancement ramène la première devant. Ce module doit
+    // rester le premier. Les essais isolés (P2PSHARE_HOME) peuvent en ouvrir plusieurs.
+    if std::env::var_os("P2PSHARE_HOME").is_none() {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+        }));
+    }
+    let app = builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(update::Pending::default())

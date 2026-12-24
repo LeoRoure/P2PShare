@@ -1,53 +1,54 @@
 # P2P Share
 
-Envoi de fichiers et de dossiers d'un PC à un autre, sur Internet ou en réseau local, avec un code temporaire. Windows 10 et 11.
+Send files and folders from one PC to another, over the internet or a local network, with a temporary code. Windows 10 and 11. The app interface is in French.
 
-## Installation
+## Install
 
-Téléchargez `P2PShare-Setup-x.y.z.exe` depuis la [dernière version](https://github.com/LeoRoure/P2PShare/releases/latest) et lancez-le. L'installateur n'est pas signé par un certificat Windows : SmartScreen affiche un avertissement (« Informations complémentaires », puis « Exécuter quand même »). La somme SHA-256 du fichier est publiée dans `SHA256SUMS.txt`.
+Download `P2PShare-Setup-x.y.z.exe` from the [latest release](https://github.com/LeoRoure/P2PShare/releases/latest) and run it. The installer is not signed with a Windows certificate yet, so SmartScreen shows a warning ("More info", then "Run anyway"). The SHA-256 checksum is published in `SHA256SUMS.txt`.
 
-Le bouton **Mettre à jour**, en haut à droite, passe en bleu quand une nouvelle version existe.
+The **Mettre à jour** (Update) button, top right, turns blue when a new version is available.
 
-## Utilisation
+## Use
 
-1. Expéditeur : ajoutez des fichiers ou un dossier, **Créer un code**, puis transmettez le code.
-2. Destinataire : saisissez le code, **Rejoindre**, vérifiez la liste, **Accepter et recevoir**.
+1. Sender: add files or a folder, click **Créer un code** (Create a code), and pass the code on.
+2. Recipient: type the code, click **Rejoindre** (Join), check the list, then **Accepter et recevoir** (Accept and receive).
 
-Les fichiers arrivent dans votre dossier Téléchargements. Rien n'est écrasé.
+Files land in your Downloads folder. Nothing is overwritten.
 
-## Fonctionnement
+## How it works
 
-- Connexion directe quand c'est possible, sinon par un relais (bibliothèque [iroh](https://iroh.computer)).
-- Chiffrement de bout en bout : le relais ne lit pas les fichiers.
-- Chaque fichier est vérifié par BLAKE3.
-- Pause, reprise et reconnexion automatique. Après un redémarrage, renvoyez les mêmes fichiers : la réception reprend où elle en était.
-- Un code non utilisé expire au bout de 30 minutes. Le premier destinataire qui accepte réserve le partage.
+- Direct connection when possible, otherwise through a relay ([iroh](https://iroh.computer)).
+- End-to-end encrypted: the relay cannot read the files.
+- Every file is verified with BLAKE3.
+- Pause, resume and automatic reconnection. After a restart, send the same files again and the transfer picks up where it stopped.
+- An unused code expires after 30 minutes. The first recipient who accepts takes the share.
+- Only one window of the app can be open.
 
-## Sécurité
+## Security
 
-- Le destinataire doit prouver qu'il connaît le code avant de recevoir la moindre information.
-- Les chemins reçus sont contrôlés : rien ne s'écrit hors du dossier de réception.
-- Les fichiers reçus sont marqués comme venant d'Internet : Windows avertit avant de les lancer (disques NTFS).
-- Une mise à jour n'est installée que si sa signature correspond à la clé inscrite dans l'application.
+- The recipient must prove they know the code before receiving any information.
+- Received paths are checked: nothing is written outside the download folder.
+- Received files are marked as coming from the internet, so Windows warns before running them (NTFS drives).
+- An update is installed only if its signature matches the key built into the app.
 
-## À savoir
+## Good to know
 
-- Le code vaut autorisation : toute personne qui le connaît peut demander les fichiers. Transmettez-le par un canal sûr.
-- N'ouvrez que les fichiers envoyés par une personne de confiance.
-- La mise en relation et le relais utilisent les serveurs publics d'iroh (n0). Ils voient les adresses IP, et leur débit est très limité (environ 60 Ko/s mesuré lors d'un essai par relais).
-- Pour établir une liaison directe, l'application peut ouvrir un port sur la box (UPnP).
-- L'expéditeur doit garder l'application ouverte.
+- The code is the authorization: anyone who has it can ask for the files. Share it over a safe channel.
+- Only open files sent by someone you trust.
+- Peer discovery and relaying use the public iroh (n0) servers. They see IP addresses, and relay throughput is very limited (about 60 KB/s in one test).
+- To get a direct connection, the app may open a port on your router (UPnP).
+- The sender must keep the app open.
 
-## Développement
+## Development
 
 ```powershell
 cargo test
-cargo test -- --include-ignored   # ajoute les essais par Internet
-cargo tauri build                 # installateur (cargo install tauri-cli)
+cargo test -- --include-ignored   # adds the tests that go over the internet
+cargo tauri build                 # installer (cargo install tauri-cli)
 ```
 
-Publication d'une version (augmenter d'abord `version` dans `Cargo.toml`) :
+Publishing a version (first bump `version` in `Cargo.toml`):
 
 ```powershell
-powershell -File scripts\release.ps1 -Notes "Ce qui change"
+powershell -File scripts\release.ps1 -Notes "What changed"
 ```
