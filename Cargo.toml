@@ -1,6 +1,6 @@
 [package]
 name = "p2pshare"
-version = "1.0.1"
+version = "1.0.2"
 authors = ["Léo Roure"]
 description = "Partage de fichiers de PC à PC avec un code temporaire"
 edition = "2024"
@@ -20,6 +20,10 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 dirs = "7"
 hostname = "0.4"
+
+[features]
+# Version Microsoft Store : les mises à jour viennent du Store.
+store = []
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

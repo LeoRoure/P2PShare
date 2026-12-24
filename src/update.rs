@@ -15,10 +15,20 @@ pub struct Pending(Mutex<Option<Update>>);
 pub struct Status {
     current: String,
     available: Option<String>,
+    /// Version Store : l'interface masque alors le bouton.
+    store: bool,
 }
 
 #[tauri::command]
 pub async fn check_update(app: AppHandle, pending: State<'_, Pending>) -> Result<Status, String> {
+    let current = app.package_info().version.to_string();
+    if cfg!(feature = "store") {
+        return Ok(Status {
+            current,
+            available: None,
+            store: true,
+        });
+    }
     let found = app
         .updater()
         .map_err(|e| e.to_string())?
@@ -26,7 +36,8 @@ pub async fn check_update(app: AppHandle, pending: State<'_, Pending>) -> Result
         .await
         .map_err(|e| e.to_string())?;
     let status = Status {
-        current: app.package_info().version.to_string(),
+        current,
+        store: false,
         available: found.as_ref().map(|u| u.version.clone()),
     };
     *pending.0.lock().unwrap() = found;

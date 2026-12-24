@@ -39,12 +39,20 @@ Files land in your Downloads folder. Nothing is overwritten.
 - To get a direct connection, the app may open a port on your router (UPnP).
 - The sender must keep the app open.
 
+[Privacy policy](PRIVACY.md)
+
 ## Development
 
 ```powershell
 cargo test
 cargo test -- --include-ignored   # adds the tests that go over the internet
 cargo tauri build                 # installer (cargo install tauri-cli)
+```
+
+Microsoft Store package (identity values come from Partner Center, see `store/listing.md`):
+
+```powershell
+powershell -File store\pack.ps1
 ```
 
 Publishing a version (first bump `version` in `Cargo.toml`):

@@ -307,6 +307,7 @@ function renderHistory(history) {
 const updateButton = $("update");
 let update = { current: "", available: null };
 function renderUpdate() {
+  updateButton.hidden = Boolean(update.store);
   updateButton.classList.toggle("ready", update.available !== null);
   updateButton.title = update.available
     ? `Installer la version ${update.available} et redémarrer`
