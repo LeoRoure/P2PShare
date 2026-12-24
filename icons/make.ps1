@@ -1,23 +1,12 @@
-# Regenere icon.ico et icon.png.
+# Regenere icon.ico, icon.png et ui/logo.png depuis le rendu Blender logo.png (voir logo.py).
 Add-Type -AssemblyName System.Drawing
+$source = [System.Drawing.Image]::FromFile("$PSScriptRoot\logo.png")
 function New-Png([int]$s) {
   $bmp = New-Object System.Drawing.Bitmap($s, $s)
   $g = [System.Drawing.Graphics]::FromImage($bmp)
-  $g.SmoothingMode = 'AntiAlias'
-  $r = $s * 0.22
-  $path = New-Object System.Drawing.Drawing2D.GraphicsPath
-  $path.AddArc(0, 0, 2*$r, 2*$r, 180, 90)
-  $path.AddArc($s-2*$r, 0, 2*$r, 2*$r, 270, 90)
-  $path.AddArc($s-2*$r, $s-2*$r, 2*$r, 2*$r, 0, 90)
-  $path.AddArc(0, $s-2*$r, 2*$r, 2*$r, 90, 90)
-  $path.CloseFigure()
-  $g.FillPath((New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(47, 79, 216))), $path)
-  $white = [System.Drawing.Brushes]::White
-  $pen = New-Object System.Drawing.Pen([System.Drawing.Color]::White, [single]($s * 0.09))
-  $g.DrawLine($pen, [single]($s*0.26), [single]($s*0.5), [single]($s*0.74), [single]($s*0.5))
-  $d = $s * 0.26
-  $g.FillEllipse($white, [single]($s*0.13), [single](($s-$d)/2), [single]$d, [single]$d)
-  $g.FillEllipse($white, [single]($s*0.61), [single](($s-$d)/2), [single]$d, [single]$d)
+  $g.InterpolationMode = 'HighQualityBicubic'
+  $g.PixelOffsetMode = 'HighQuality'
+  $g.DrawImage($source, 0, 0, $s, $s)
   $ms = New-Object System.IO.MemoryStream
   $bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png)
   $g.Dispose(); $bmp.Dispose()
@@ -40,3 +29,5 @@ foreach ($p in $pngs) { $w.Write([byte[]]$p) }
 $w.Flush()
 [System.IO.File]::WriteAllBytes("$PSScriptRoot\icon.ico", $out.ToArray())
 [System.IO.File]::WriteAllBytes("$PSScriptRoot\icon.png", (New-Png 256))
+[System.IO.File]::WriteAllBytes("$PSScriptRoot\..\ui\logo.png", (New-Png 96))
+$source.Dispose()

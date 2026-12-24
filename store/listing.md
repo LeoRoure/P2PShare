@@ -24,4 +24,4 @@ P2P Share is a packaged Win32 desktop application (Rust, WebView2). It needs ful
 
 ## Notes for certification
 
-To test a transfer, open the app on two computers. On the first, add a file and click "Créer un code". On the second, type the code, click "Rejoindre", then "Accepter et recevoir". The interface is in French.
+To test a transfer, open the app on two computers. On the first, add a file and click "Créer un code". On the second, type the code, click "Rejoindre", then "Accepter et recevoir". The interface follows the system language (French, English, Spanish, German).

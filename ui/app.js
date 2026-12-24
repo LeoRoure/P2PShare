@@ -38,9 +38,9 @@ function iconButton(name, label, onclick) {
   return b;
 }
 
-const number = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 });
 function bytes(n) {
-  const units = ["o", "Ko", "Mo", "Go", "To"];
+  const units = lang === "fr" ? ["o", "Ko", "Mo", "Go", "To"] : ["B", "KB", "MB", "GB", "TB"];
+  const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
   let i = 0;
   while (n >= 1024 && i < units.length - 1) { n /= 1024; i++; }
   return `${number.format(n)} ${units[i]}`;
@@ -60,7 +60,12 @@ function toast(text) {
 }
 async function call(command, args) {
   try { return await invoke(command, args); }
-  catch (e) { toast(String(e)); throw e; }
+  catch (e) { toast(t(String(e))); throw e; }
+}
+
+function title(label) {
+  const many = label.match(/^(.*) et (\d+) autre\(s\)$/);
+  return many ? t("{first} et {count} autre(s)", { first: many[1], count: many[2] }) : label;
 }
 
 /* Onglets */
@@ -71,6 +76,7 @@ function show(view) {
   }
   $("home").hidden = view !== "home";
   $("history").hidden = view !== "history";
+  $("settings").hidden = view !== "settings";
 }
 for (const tab of document.querySelectorAll(".tab")) tab.onclick = () => show(tab.dataset.view);
 
@@ -85,8 +91,8 @@ function renderPicked() {
     el("li", { className: "file", title: item.path },
       icon(item.is_dir ? "folder" : "file"),
       el("span", { className: "name", textContent: item.name }),
-      el("span", { className: "size", textContent: item.size === null ? "Dossier" : bytes(item.size) }),
-      iconButton("x", `Retirer ${item.name}`, () => { picked.delete(item.path); renderPicked(); }))));
+      el("span", { className: "size", textContent: item.size === null ? t("Dossier") : bytes(item.size) }),
+      iconButton("x", t("Retirer {name}", { name: item.name }), () => { picked.delete(item.path); renderPicked(); }))));
   $("share").disabled = picked.size === 0;
 }
 $("pick-files").onclick = async () => addPicked(await call("pick", { folder: false }));
@@ -128,7 +134,7 @@ $("join").onsubmit = async (e) => {
     setCode("");
     refresh();
   } catch (error) {
-    $("join-error").textContent = String(error);
+    $("join-error").textContent = t(String(error));
   }
 };
 
@@ -151,34 +157,35 @@ const STATUS = {
   reconnecting: "Connexion perdue, nouvelle tentative",
 };
 
-function buildCard(t) {
+function buildCard(x) {
   const card = el("article", { className: "card" });
-  const title = t.label || (t.incoming ? `Code ${t.code}` : "Nouveau partage");
-  const summary = t.count ? `${t.count} fichier${t.count > 1 ? "s" : ""}, ${bytes(t.total)}` : "";
+  const name = x.label ? title(x.label) : x.incoming ? t("Code {code}", { code: x.code }) : t("Nouveau partage");
+  const summary = !x.count ? "" : x.count === 1 ? t("1 fichier, {size}", { size: bytes(x.total) })
+    : t("{count} fichiers, {size}", { count: x.count, size: bytes(x.total) });
   card.append(el("div", { className: "card-head" },
-    el("span", { className: "title", textContent: title, title }),
+    el("span", { className: "title", textContent: name, title: name }),
     el("span", { className: "meta", textContent: summary })));
 
-  if (!t.incoming && !t.peer && (t.phase === "waiting" || t.phase === "preparing")) {
-    const copy = button("Copier le code", "", async () => {
-      await navigator.clipboard.writeText(t.code);
-      toast("Code copié");
+  if (!x.incoming && !x.peer && (x.phase === "waiting" || x.phase === "preparing")) {
+    const copy = button(t("Copier le code"), "", async () => {
+      await navigator.clipboard.writeText(x.code);
+      toast(t("Code copié"));
     });
-    const hint = t.phase === "preparing" ? "Préparation du partage"
-      : t.online ? "Donnez ce code au destinataire. Valable 30 minutes, gardez l'application ouverte"
-      : "Joignable sur le réseau local, connexion à Internet en cours";
+    const hint = x.phase === "preparing" ? t("Préparation du partage")
+      : x.online ? t("Donnez ce code au destinataire. Valable 30 minutes, gardez l'application ouverte")
+      : t("Joignable sur le réseau local, connexion à Internet en cours");
     card.append(el("div", { className: "ticket" },
-      el("span", { className: "code", textContent: t.code }),
+      el("span", { className: "code", textContent: x.code }),
       copy,
       el("p", { textContent: hint })));
   }
 
-  if (t.peer) {
-    const [from, to] = t.incoming ? [t.peer, "Ce PC"] : ["Ce PC", t.peer];
+  if (x.peer) {
+    const [from, to] = x.incoming ? [x.peer, t("Ce PC")] : [t("Ce PC"), x.peer];
     const track = el("div", { className: "track" }, el("div", { className: "fill" }));
     track.setAttribute("role", "progressbar");
-    if (t.relayed !== null) {
-      track.append(el("span", { className: "via", textContent: t.relayed ? "via relais" : "direct" }));
+    if (x.relayed !== null) {
+      track.append(el("span", { className: "via", textContent: x.relayed ? t("via relais") : t("direct") }));
     }
     card.append(el("div", { className: "route" },
       el("span", { className: "node", textContent: from, title: from }),
@@ -186,14 +193,14 @@ function buildCard(t) {
       el("span", { className: "node", textContent: to, title: to })));
   }
 
-  const asking = t.incoming && t.phase === "consent";
+  const asking = x.incoming && x.phase === "consent";
   if (asking) {
-    const list = el("ul", { className: "files" }, ...t.preview.map(([path, size]) =>
+    const list = el("ul", { className: "files" }, ...x.preview.map(([path, size]) =>
       el("li", { className: "file" }, icon("file"),
         el("span", { className: "name", textContent: path, title: path }),
         el("span", { className: "size", textContent: bytes(size) }))));
-    if (t.count > t.preview.length) {
-      list.append(el("li", { className: "file", textContent: `et ${t.count - t.preview.length} autres fichiers` }));
+    if (x.count > x.preview.length) {
+      list.append(el("li", { className: "file", textContent: t("et {count} autres fichiers", { count: x.count - x.preview.length }) }));
     }
     card.append(list);
   }
@@ -203,39 +210,39 @@ function buildCard(t) {
   const actions = el("div", { className: "actions" });
   if (asking) {
     actions.append(
-      button("Refuser", "secondary", act("decide", { id: t.id, accept: false })),
-      button("Accepter et recevoir", "primary", act("decide", { id: t.id, accept: true })));
+      button(t("Refuser"), "secondary", act("decide", { id: x.id, accept: false })),
+      button(t("Accepter et recevoir"), "primary", act("decide", { id: x.id, accept: true })));
   } else {
-    if (t.phase === "paused") {
-      actions.append(button("Reprendre", "primary", act("control", { id: t.id, action: "resume" })));
-    } else if (t.phase === "running" || t.phase === "reconnecting") {
-      actions.append(button("Mettre en pause", "secondary", act("control", { id: t.id, action: "pause" })));
+    if (x.phase === "paused") {
+      actions.append(button(t("Reprendre"), "primary", act("control", { id: x.id, action: "resume" })));
+    } else if (x.phase === "running" || x.phase === "reconnecting") {
+      actions.append(button(t("Mettre en pause"), "secondary", act("control", { id: x.id, action: "pause" })));
     }
-    actions.append(button("Annuler", "quiet", act("control", { id: t.id, action: "cancel" })));
+    actions.append(button(t("Annuler"), "quiet", act("control", { id: x.id, action: "cancel" })));
   }
   card.append(actions);
   return card;
 }
 
-function updateCard(card, t) {
-  const ratio = t.total ? Math.min(1, t.done / t.total) : 0;
+function updateCard(card, x) {
+  const ratio = x.total ? Math.min(1, x.done / x.total) : 0;
   const fill = card.querySelector(".fill");
   if (fill) {
     fill.style.transform = `scaleX(${ratio})`;
     fill.parentElement.setAttribute("aria-valuenow", Math.round(ratio * 100));
   }
   const parts = [];
-  if (t.done > 0 || t.phase === "running") {
+  if (x.done > 0 || x.phase === "running") {
     parts.push(el("strong", { textContent: `${Math.floor(ratio * 100)} %` }),
-      el("span", { textContent: `${bytes(t.done)} sur ${bytes(t.total)}` }));
+      el("span", { textContent: t("{done} sur {total}", { done: bytes(x.done), total: bytes(x.total) }) }));
   }
-  if (t.phase === "running") {
-    if (t.speed > 0) parts.push(el("span", { textContent: `${bytes(t.speed)}/s` }));
-    if (t.eta !== null) parts.push(el("span", { textContent: `Encore ${duration(t.eta)}` }));
-  } else if (t.incoming && t.phase === "consent") {
-    parts.push(el("span", { textContent: `${t.peer} veut vous envoyer ces fichiers` }));
+  if (x.phase === "running") {
+    if (x.speed > 0) parts.push(el("span", { textContent: `${bytes(x.speed)}/s` }));
+    if (x.eta !== null) parts.push(el("span", { textContent: t("Encore {time}", { time: duration(x.eta) }) }));
+  } else if (x.incoming && x.phase === "consent") {
+    parts.push(el("span", { textContent: t("{peer} veut vous envoyer ces fichiers", { peer: x.peer }) }));
   } else {
-    parts.push(el("span", { textContent: STATUS[t.phase] ?? "" }));
+    parts.push(el("span", { textContent: t(STATUS[x.phase] ?? "") }));
   }
   card.querySelector(".status").replaceChildren(...parts);
 }
@@ -273,34 +280,34 @@ const ENDINGS = {
   done: "Terminé", cancelled: "Annulé", rejected: "Refusé",
   expired: "Code expiré", interrupted: "Interrompu", failed: "Échec",
 };
-const date = new Intl.DateTimeFormat("fr-FR", { dateStyle: "short", timeStyle: "short" });
 
 function renderHistory(history) {
   const rows = history.map((e) => {
     // Un échec avant la liste des fichiers n'a qu'un code et un message.
-    const detail = e.error ? e.error
-      : `${e.incoming ? "Reçu de" : "Envoyé à"} ${e.peer || "personne"} le ${date.format(e.created * 1000)}`;
+    const date = new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" }).format(e.created * 1000);
+    const detail = e.error ? t(e.error)
+      : t(e.incoming ? "Reçu de {peer} le {date}" : "Envoyé à {peer} le {date}", { peer: e.peer || t("personne"), date });
     const tools = el("div", { className: "tools" });
     if (e.code) {
-      tools.append(button("Reprendre", "secondary", async () => {
+      tools.append(button(t("Reprendre"), "secondary", async () => {
         await call("join", { code: e.code });
         show("home");
         refresh();
       }));
     } else if (e.incoming && e.phase === "done") {
-      tools.append(iconButton("folder", "Ouvrir le dossier", () => call("open_folder", { id: e.id })));
+      tools.append(iconButton("folder", t("Ouvrir le dossier"), () => call("open_folder", { id: e.id })));
     }
-    tools.append(iconButton("x", "Retirer de l'historique", act("remove", { id: e.id })));
+    tools.append(iconButton("x", t("Retirer de l'historique"), act("remove", { id: e.id })));
     return el("li", {},
       icon(e.incoming ? "down" : "up"),
       el("div", {},
-        el("div", { className: "name", textContent: e.label, title: e.label }),
+        el("div", { className: "name", textContent: title(e.label), title: title(e.label) }),
         el("small", { textContent: detail, title: detail })),
-      el("span", { className: `state ${e.phase}`, textContent: ENDINGS[e.phase] + (e.total ? `, ${bytes(e.total)}` : "") }),
+      el("span", { className: `state ${e.phase}`, textContent: t(ENDINGS[e.phase]) + (e.total ? `, ${bytes(e.total)}` : "") }),
       tools);
   });
   $("history-list").replaceChildren(...(rows.length ? rows
-    : [el("li", { className: "empty", textContent: "Vos transferts terminés apparaîtront ici" })]));
+    : [el("li", { className: "empty", textContent: t("Vos transferts terminés apparaîtront ici") })]));
 }
 
 /* Mise à jour : vérifiée au lancement, puis toutes les six heures. */
@@ -310,8 +317,9 @@ function renderUpdate() {
   updateButton.hidden = Boolean(update.store);
   updateButton.classList.toggle("ready", update.available !== null);
   updateButton.title = update.available
-    ? `Installer la version ${update.available} et redémarrer`
-    : `Version ${update.current}, à jour`;
+    ? t("Installer la version {version} et redémarrer", { version: update.available })
+    : t("Version {version}, à jour", { version: update.current });
+  $("version").textContent = update.current;
 }
 async function checkUpdate() {
   update = await invoke("check_update");
@@ -321,15 +329,15 @@ updateButton.onclick = async () => {
   updateButton.disabled = true;
   try {
     if (update.available) {
-      toast("Téléchargement de la mise à jour");
+      toast(t("Téléchargement de la mise à jour"));
       await invoke("install_update");
     } else {
       await checkUpdate();
-      toast(update.available ? `Version ${update.available} disponible` : "Vous avez la dernière version");
+      toast(update.available ? t("Version {version} disponible", { version: update.available }) : t("Vous avez la dernière version"));
     }
   } catch (error) {
     // Les messages de l'application sont en français, ceux du réseau ne le sont pas.
-    toast(update.available && String(error).startsWith("Terminez") ? String(error) : "Mise à jour impossible pour le moment");
+    toast(update.available && String(error).startsWith("Terminez") ? t(String(error)) : t("Mise à jour impossible pour le moment"));
   } finally {
     updateButton.disabled = false;
   }
@@ -338,6 +346,37 @@ updateButton.onclick = async () => {
 const silentCheck = () => checkUpdate().catch(() => {});
 silentCheck();
 setInterval(silentCheck, 6 * 3600 * 1000);
+
+/* Paramètres */
+function applyTheme() {
+  document.documentElement.dataset.mode = prefs.mode;
+  document.documentElement.dataset.accent = prefs.accent;
+  // La barre de titre de Windows suit le choix.
+  window.__TAURI__.window.getCurrentWindow().setTheme(prefs.mode === "system" ? null : prefs.mode);
+}
+function applyLanguage() {
+  setLanguage(prefs.language);
+  translatePage();
+  $("language").options[0].textContent = t("Automatique");
+  for (const entry of cards.values()) entry.node.remove();
+  cards.clear();
+  renderPicked();
+  renderHistory(history);
+  renderUpdate();
+}
+function save(key, value) {
+  prefs[key] = value;
+  localStorage.setItem(key, value);
+}
+$("language").append(
+  el("option", { value: "auto" }),
+  ...Object.entries(LANGUAGES).map(([value, textContent]) => el("option", { value, textContent })));
+$("language").value = prefs.language;
+$("language").onchange = () => { save("language", $("language").value); applyLanguage(); refresh(); };
+for (const input of document.querySelectorAll('input[name="mode"], input[name="accent"]')) {
+  input.checked = prefs[input.name] === input.value;
+  input.onchange = () => { save(input.name, input.value); applyTheme(); };
+}
 
 /* Boucle : rapide pendant un transfert, presque à l'arrêt au repos. */
 let revision = 0;
@@ -362,7 +401,7 @@ async function refresh() {
     // Une carte qui disparaît annonce son issue.
     for (const id of renderActive(state.transfers)) {
       const e = history.find((h) => h.id === id);
-      if (e) toast(e.error || `${ENDINGS[e.phase]} : ${e.label}`);
+      if (e) toast(e.error ? t(e.error) : `${t(ENDINGS[e.phase])} : ${title(e.label)}`);
     }
   } finally {
     busy = false;
@@ -371,5 +410,7 @@ async function refresh() {
     timer = setTimeout(refresh, delay);
   }
 }
+applyTheme();
+applyLanguage();
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
 refresh();

@@ -8,15 +8,20 @@
   --ink: light-dark(#171a1f, #eceef2);
   --ink-2: light-dark(#4a505a, #b4b9c2);
   --ink-3: light-dark(#666d78, #8c929d);
-  --accent: #2f4fd8;
-  --accent-hover: #2743bd;
-  --accent-text: light-dark(#2f4fd8, #93a6ff);
   --on-accent: #fff;
   --bad: light-dark(#b42318, #ff8f85);
   --good: light-dark(#176c43, #6fd3a0);
   --mono: "Cascadia Mono", Consolas, monospace;
   --ease: cubic-bezier(0.2, 0, 0, 1);
 }
+:root[data-mode="light"] { color-scheme: light; }
+:root[data-mode="dark"] { color-scheme: dark; }
+/* Chaque couleur garde un contraste suffisant avec du texte blanc. */
+:root, [data-accent="cobalt"] { --accent: #2f4fd8; --accent-hover: #2743bd; --accent-text: light-dark(#2f4fd8, #93a6ff); }
+[data-accent="emerald"] { --accent: #0f7a52; --accent-hover: #0c6443; --accent-text: light-dark(#0f7a52, #6fd3a8); }
+[data-accent="teal"] { --accent: #0b7285; --accent-hover: #095d6d; --accent-text: light-dark(#0b7285, #66d2e3); }
+[data-accent="plum"] { --accent: #7c3aad; --accent-hover: #682f93; --accent-text: light-dark(#7c3aad, #cfa1f0); }
+[data-accent="raspberry"] { --accent: #b42d57; --accent-hover: #982449; --accent-text: light-dark(#b42d57, #ff94b3); }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 [hidden] { display: none !important; }
 body {
@@ -54,7 +59,7 @@ header {
   background: var(--surface); border-bottom: 1px solid var(--line);
 }
 .brand { display: flex; align-items: center; gap: 8px; font-weight: 600; white-space: nowrap; }
-.mark { width: 24px; height: 24px; color: var(--accent-text); stroke-width: 2; }
+.mark { width: 28px; height: 28px; }
 nav { display: flex; gap: 4px; }
 .tab { color: var(--ink-3); height: 32px; padding: 0 12px; }
 .tab:hover { color: var(--ink); }
@@ -114,7 +119,7 @@ label { color: var(--ink-2); }
   mask-composite: intersect;
 }
 .ticket .code { font: 400 40px/1.2 var(--mono); letter-spacing: 0.06em; user-select: all; }
-.ticket button { margin-left: auto; background: #fff; color: #1d2f86; font-weight: 500; }
+.ticket button { margin-left: auto; background: #fff; color: var(--accent); font-weight: 500; }
 .ticket button:focus-visible { outline-color: #fff; }
 .ticket p { width: 100%; color: rgb(255 255 255 / 85%); }
 
@@ -145,6 +150,22 @@ label { color: var(--ink-2); }
 
 #toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 8px); padding: 8px 16px; border-radius: 8px; background: var(--ink); color: var(--bg); opacity: 0; pointer-events: none; transition: opacity 160ms var(--ease), transform 160ms var(--ease); }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+#settings h2 { margin-bottom: 16px; }
+.settings { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; }
+.setting { display: grid; grid-template-columns: 160px minmax(0, 1fr); align-items: center; gap: 16px; padding: 16px 24px; border: 0; color: var(--ink-2); }
+.setting + .setting { border-top: 1px solid var(--line); }
+/* Un titre de groupe se place mal en grille : on le traite comme un élément ordinaire. */
+.setting legend { float: left; grid-column: 1; }
+.setting .choices { grid-column: 2; display: flex; flex-wrap: wrap; gap: 8px; }
+.choices label { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 8px; color: var(--ink); cursor: pointer; }
+.choices label:has(:checked) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.choices label:has(:focus-visible) { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+.choices input { appearance: none; }
+.choices input[name="mode"] { display: block; width: 0; margin-right: -8px; }
+.choices input[name="accent"] { width: 16px; height: 16px; border-radius: 50%; background: var(--accent); outline: none; }
+select { font: inherit; color: var(--ink); height: 36px; width: 240px; max-width: 100%; padding: 0 8px; background: var(--sunken); border: 1px solid var(--line-strong); border-radius: 8px; }
+#version { color: var(--ink); font-variant-numeric: tabular-nums; }
 
 @media (max-width: 760px) {
   .start { grid-template-columns: 1fr; }

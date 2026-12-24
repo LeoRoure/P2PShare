@@ -5,22 +5,24 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>P2P Share</title>
   <link rel="stylesheet" href="style.css">
+  <script src="theme.js"></script>
 </head>
 <body>
   <header>
     <div class="brand">
-      <svg viewBox="0 0 24 24" class="mark" aria-hidden="true"><path d="M5 12h14"/><circle cx="5" cy="12" r="3"/><circle cx="19" cy="12" r="3"/></svg>
+      <img class="mark" src="logo.png" alt="" width="28" height="28">
       <span>P2P Share</span>
     </div>
     <nav>
-      <button class="tab" data-view="home" aria-current="page">Transferts</button>
-      <button class="tab" data-view="history">Historique</button>
+      <button class="tab" data-view="home" aria-current="page" data-i18n>Transferts</button>
+      <button class="tab" data-view="history" data-i18n>Historique</button>
+      <button class="tab" data-view="settings" data-i18n>Paramètres</button>
     </nav>
     <div class="dest">
-      <button class="quiet" id="open-dir" title="Ouvrir le dossier de réception"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span id="dir-path"></span></button>
-      <button class="quiet" id="change-dir">Changer</button>
+      <button class="quiet" id="open-dir" title="Ouvrir le dossier de réception" data-i18n-title><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span id="dir-path"></span></button>
+      <button class="quiet" id="change-dir" data-i18n>Changer</button>
     </div>
-    <button id="update" title="Rechercher une mise à jour" hidden>Mettre à jour</button>
+    <button id="update" title="Rechercher une mise à jour" data-i18n hidden>Mettre à jour</button>
   </header>
 
   <main id="home">
@@ -28,27 +30,27 @@
 
     <div class="start">
       <section class="panel" aria-labelledby="send-title">
-        <h2 id="send-title">Envoyer</h2>
+        <h2 id="send-title" data-i18n>Envoyer</h2>
         <div class="drop">
-          <p>Glissez des fichiers ou un dossier ici</p>
+          <p data-i18n>Glissez des fichiers ou un dossier ici</p>
           <div class="row">
-            <button class="secondary" id="pick-files">Choisir des fichiers</button>
-            <button class="secondary" id="pick-folder">Choisir un dossier</button>
+            <button class="secondary" id="pick-files" data-i18n>Choisir des fichiers</button>
+            <button class="secondary" id="pick-folder" data-i18n>Choisir un dossier</button>
           </div>
         </div>
         <ul id="picked"></ul>
-        <button class="primary" id="share" disabled>Créer un code</button>
+        <button class="primary" id="share" data-i18n disabled>Créer un code</button>
       </section>
 
       <section class="panel" aria-labelledby="receive-title">
-        <h2 id="receive-title">Recevoir</h2>
+        <h2 id="receive-title" data-i18n>Recevoir</h2>
         <form id="join">
-          <label for="code">Code donné par l'expéditeur</label>
+          <label for="code" data-i18n>Code donné par l'expéditeur</label>
           <input id="code" autocomplete="off" spellcheck="false" maxlength="11" placeholder="XXXXX-XXXXX">
-          <button class="primary" type="submit" disabled id="join-button">Rejoindre</button>
+          <button class="primary" type="submit" disabled id="join-button" data-i18n>Rejoindre</button>
           <p class="error" id="join-error" role="alert"></p>
         </form>
-        <p class="note">Vous verrez la liste des fichiers avant de les accepter</p>
+        <p class="note" data-i18n>Vous verrez la liste des fichiers avant de les accepter</p>
       </section>
     </div>
 
@@ -56,13 +58,46 @@
 
   <main id="history" hidden>
     <div class="history-head">
-      <h2>Historique</h2>
-      <button class="quiet" id="clear-history">Tout effacer</button>
+      <h2 data-i18n>Historique</h2>
+      <button class="quiet" id="clear-history" data-i18n>Tout effacer</button>
     </div>
     <ul id="history-list"></ul>
   </main>
 
+  <main id="settings" hidden>
+    <h2 data-i18n>Paramètres</h2>
+    <div class="settings">
+      <label class="setting" for="language">
+        <span data-i18n>Langue</span>
+        <select id="language"></select>
+      </label>
+      <fieldset class="setting">
+        <legend data-i18n>Apparence</legend>
+        <div class="choices">
+          <label><input type="radio" name="mode" value="system"><span data-i18n>Système</span></label>
+          <label><input type="radio" name="mode" value="light"><span data-i18n>Clair</span></label>
+          <label><input type="radio" name="mode" value="dark"><span data-i18n>Sombre</span></label>
+        </div>
+      </fieldset>
+      <fieldset class="setting">
+        <legend data-i18n>Couleur</legend>
+        <div class="choices">
+          <label data-accent="cobalt"><input type="radio" name="accent" value="cobalt"><span data-i18n>Cobalt</span></label>
+          <label data-accent="emerald"><input type="radio" name="accent" value="emerald"><span data-i18n>Émeraude</span></label>
+          <label data-accent="teal"><input type="radio" name="accent" value="teal"><span data-i18n>Lagon</span></label>
+          <label data-accent="plum"><input type="radio" name="accent" value="plum"><span data-i18n>Prune</span></label>
+          <label data-accent="raspberry"><input type="radio" name="accent" value="raspberry"><span data-i18n>Framboise</span></label>
+        </div>
+      </fieldset>
+      <div class="setting">
+        <span data-i18n>Version</span>
+        <span id="version"></span>
+      </div>
+    </div>
+  </main>
+
   <p id="toast" role="status"></p>
+  <script src="i18n.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -38,7 +38,10 @@
       "nsis": {
         "installMode": "currentUser",
         "languages": [
-          "French"
+          "French",
+          "English",
+          "Spanish",
+          "German"
         ]
       }
     }

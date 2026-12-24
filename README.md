@@ -1,17 +1,17 @@
-# P2P Share
+# <img src="icons/icon.png" alt="" width="40" align="top"> P2P Share
 
-Send files and folders from one PC to another, over the internet or a local network, with a temporary code. Windows 10 and 11. The app interface is in French.
+Send files and folders from one PC to another, over the internet or a local network, with a temporary code. Windows 10 and 11. Available in French, English, Spanish and German, with light and dark themes and five colours (**Settings** tab).
 
 ## Install
 
 Download `P2PShare-Setup-x.y.z.exe` from the [latest release](https://github.com/LeoRoure/P2PShare/releases/latest) and run it. The installer is not signed with a Windows certificate yet, so SmartScreen shows a warning ("More info", then "Run anyway"). The SHA-256 checksum is published in `SHA256SUMS.txt`.
 
-The **Mettre à jour** (Update) button, top right, turns blue when a new version is available.
+The **Update** button, top right, takes your theme colour when a new version is available.
 
 ## Use
 
-1. Sender: add files or a folder, click **Créer un code** (Create a code), and pass the code on.
-2. Recipient: type the code, click **Rejoindre** (Join), check the list, then **Accepter et recevoir** (Accept and receive).
+1. Sender: add files or a folder, click **Create a code**, and pass the code on.
+2. Recipient: type the code, click **Join**, check the list, then **Accept and receive**.
 
 Files land in your Downloads folder. Nothing is overwritten.
 
