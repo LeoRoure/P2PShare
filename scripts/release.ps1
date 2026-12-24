@@ -10,6 +10,8 @@ $root = Split-Path $PSScriptRoot
 Set-Location $root
 
 function Invoke-Checked([string]$Program, [string[]]$Arguments) {
+    # Seul le code de sortie compte : cargo écrit sa progression sur la sortie d'erreur.
+    $ErrorActionPreference = 'Continue'
     & $Program @Arguments
     if ($LASTEXITCODE -ne 0) { throw "Échec : $Program $($Arguments -join ' ')" }
 }
