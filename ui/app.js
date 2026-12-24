@@ -133,13 +133,31 @@ listen("tauri://drag-drop", async (e) => {
   setMode("files");
 });
 
+// Dix cases, une par caractère du code.
+function fillCells(box, code) {
+  if (!box.children.length) {
+    for (let i = 0; i < 10; i++) {
+      const cell = el("span");
+      cell.style.setProperty("--i", i);
+      box.append(cell);
+    }
+  }
+  [...box.children].forEach((cell, i) => {
+    cell.textContent = code[i] ?? "";
+    cell.classList.toggle("at", i === Math.min(code.length, 9));
+  });
+  return box;
+}
+
 /* Recevoir */
 const codeInput = $("code");
+fillCells($("code-cells"), "");
 const cleanCode = (v) =>
   v.toUpperCase().replace(/O/g, "0").replace(/[IL]/g, "1").replace(/[^0-9A-HJKMNP-TV-Z]/g, "").slice(0, 10);
 function setCode(value) {
   const c = cleanCode(value);
   codeInput.value = c.length > 5 ? `${c.slice(0, 5)}-${c.slice(5)}` : c;
+  fillCells($("code-cells"), c);
   $("join-button").disabled = c.length !== 10;
   $("join-error").textContent = "";
 }
@@ -192,6 +210,7 @@ async function drawQr(box, id) {
   svg.append(path);
   box.replaceChildren(svg);
 }
+const ticketsSeen = new Set();
 function ticket(x) {
   const copy = (value, done) => async () => {
     await navigator.clipboard.writeText(value);
@@ -209,8 +228,15 @@ function ticket(x) {
     if (box.hidden) qrOpen.delete(x.id);
     else { qrOpen.add(x.id); drawQr(box, x.id); }
   });
-  return el("div", { className: "ticket" },
-    el("span", { className: "code", textContent: x.code }),
+  // Les cases n'arrivent qu'à la création du code, pas à chaque mise à jour de la carte.
+  const fresh = !ticketsSeen.has(x.id);
+  ticketsSeen.add(x.id);
+  const code = el("div", { className: "code", title: x.code },
+    fillCells(el("div", { className: "cells" }), x.code.replace("-", "")));
+  code.setAttribute("role", "img");
+  code.setAttribute("aria-label", x.code);
+  return el("div", { className: fresh ? "ticket enter" : "ticket" },
+    code,
     el("div", { className: "buttons" },
       button(t("Copier le code"), "", copy(x.code, "Code copié")),
       button(t("Copier le lien"), "", copy(`p2pshare://${x.code}`, "Lien copié")),
@@ -246,9 +272,9 @@ function buildCard(x) {
       track.append(el("span", { className: "via", textContent: x.relayed ? t("via relais") : t("direct") }));
     }
     card.append(el("div", { className: "route" },
-      el("span", { className: "node", textContent: from, title: from }),
+      el("div", { className: "node", title: from }, el("span", { textContent: from })),
       track,
-      el("span", { className: "node", textContent: to, title: to })));
+      el("div", { className: "node", title: to }, el("span", { textContent: to }))));
   }
 
   const asking = x.incoming && x.phase === "consent";
@@ -321,6 +347,7 @@ function renderActive(transfers) {
     let entry = cards.get(t.id);
     if (!entry || entry.shape !== shape) {
       const node = buildCard(t);
+      if (!entry) node.classList.add("enter");
       entry?.node.replaceWith(node);
       entry = { node, shape };
       cards.set(t.id, entry);
@@ -381,6 +408,7 @@ function renderHistory(history) {
 let texts = [];
 let devices = [];
 let shown = "";
+const textsSeen = new Set();
 function renderTexts() {
   $("texts").replaceChildren(...texts.map((m) => {
     const actions = el("div", { className: "actions" });
@@ -393,10 +421,12 @@ function renderTexts() {
         await navigator.clipboard.writeText(m.text);
         toast(t("Copié"));
       }));
-    return el("article", { className: "card" },
+    const card = el("article", { className: textsSeen.has(m.id) ? "card" : "card enter" },
       el("div", { className: "card-head" }, el("span", { className: "title", textContent: t("Texte reçu de {peer}", { peer: m.peer }) })),
       el("div", { className: "received", textContent: m.text }),
       actions);
+    textsSeen.add(m.id);
+    return card;
   }));
 }
 function renderDevices() {
