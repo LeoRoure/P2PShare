@@ -27,26 +27,26 @@
   <main id="home" data-state="idle">
     <section class="stage">
       <div class="idle">
-        <span class="badge"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4 M7 9l5-5 5 5 M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg></span>
-        <h1 data-i18n>Déposez vos fichiers ici</h1>
-        <p data-i18n>Directement d'un PC à l'autre, chiffré de bout en bout</p>
-        <div class="row">
-          <button type="button" class="primary" id="pick-files" data-i18n>Envoyer des fichiers</button>
-          <button type="button" class="secondary" id="receive-mode" data-i18n>Recevoir avec un code</button>
+        <h1 data-i18n>Envoyer</h1>
+        <p data-i18n>Glissez des fichiers ou un dossier ici</p>
+        <div class="tiles">
+          <button type="button" class="tile" id="pick-files"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z M14 3v5h5"/></svg><span data-i18n>Fichiers</span></button>
+          <button type="button" class="tile" id="pick-folder"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span data-i18n>Dossier</span></button>
+          <button type="button" class="tile" id="write-text"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16 M4 12h16 M4 18h10"/></svg><span data-i18n>Texte ou lien</span></button>
         </div>
-        <div class="row more">
-          <button type="button" class="quiet" id="pick-folder" data-i18n>Dossier</button>
-          <button type="button" class="quiet" id="write-text" data-i18n>Texte ou lien</button>
-        </div>
+        <button type="button" class="secondary" id="receive-mode" data-i18n>Recevoir avec un code</button>
       </div>
 
       <div class="compose">
         <ul id="picked"></ul>
         <textarea id="message" maxlength="20000" spellcheck="false" placeholder="Collez un mot de passe, une adresse, un lien" data-i18n-placeholder></textarea>
+        <div class="row" id="add">
+          <button type="button" class="quiet" id="add-files" data-i18n>Choisir des fichiers</button>
+          <button type="button" class="quiet" id="add-folder" data-i18n>Choisir un dossier</button>
+        </div>
         <label class="check"><input type="checkbox" id="multi"><span data-i18n>Plusieurs destinataires avec le même code</span></label>
         <div class="send-foot">
           <button type="button" class="quiet" id="discard" data-i18n>Annuler</button>
-          <button type="button" class="secondary" id="add-files" data-i18n>Choisir des fichiers</button>
           <button type="button" class="primary" id="share" data-i18n disabled>Créer un code</button>
         </div>
         <div id="send-to" hidden>

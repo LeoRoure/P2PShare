@@ -145,6 +145,7 @@ $("write-text").onclick = () => { setMode("text"); $("message").focus(); };
 $("discard").onclick = $("back").onclick = home;
 $("receive-mode").onclick = receive;
 $("add-files").onclick = () => pick(false);
+$("add-folder").onclick = () => pick(true);
 $("message").addEventListener("input", updateSend);
 async function pick(folder) {
   setMode("files");
