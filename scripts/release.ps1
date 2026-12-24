@@ -4,7 +4,7 @@
 param([Parameter(Mandatory)][string]$Notes)
 
 $ErrorActionPreference = 'Stop'
-$repo = 'yolee329/P2PShare'
+$repo = 'LeoRoure/P2PShare'
 $keep = 3
 $root = Split-Path $PSScriptRoot
 Set-Location $root

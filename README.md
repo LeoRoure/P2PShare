@@ -4,7 +4,7 @@ Envoi de fichiers et de dossiers d'un PC à un autre, sur Internet ou en réseau
 
 ## Installation
 
-Téléchargez `P2PShare-Setup-x.y.z.exe` depuis la [dernière version](https://github.com/yolee329/P2PShare/releases/latest) et lancez-le. L'installateur n'est pas signé par un certificat Windows : SmartScreen affiche un avertissement (« Informations complémentaires », puis « Exécuter quand même »). La somme SHA-256 du fichier est publiée dans `SHA256SUMS.txt`.
+Téléchargez `P2PShare-Setup-x.y.z.exe` depuis la [dernière version](https://github.com/LeoRoure/P2PShare/releases/latest) et lancez-le. L'installateur n'est pas signé par un certificat Windows : SmartScreen affiche un avertissement (« Informations complémentaires », puis « Exécuter quand même »). La somme SHA-256 du fichier est publiée dans `SHA256SUMS.txt`.
 
 Le bouton **Mettre à jour**, en haut à droite, passe en bleu quand une nouvelle version existe.
 
