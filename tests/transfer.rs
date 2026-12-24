@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use iroh::Endpoint;
 use iroh::address_lookup::memory::MemoryLookup;
 use iroh::endpoint::presets;
-use p2pshare::engine::{Control, Engine, Network, Phase, Transfer};
+use p2pshare::engine::{Content, Control, Engine, Network, Phase, Transfer};
 
 fn pair(tmp: &Path, network: Network) -> (Arc<Engine>, Arc<Engine>) {
     let engine = |name: &str| {
@@ -299,4 +299,103 @@ async fn bench_large_and_small_files() {
         phase(&inc, Phase::Done).await;
         println!("BENCH {name} : {:.2} s", start.elapsed().as_secs_f64());
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn sends_text_without_writing_it_to_disk() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (a, b) = isolated(tmp.path());
+    let out = a.open(Content::Text("mot-de-passe-wifi-123".into()), false).unwrap();
+    phase(&out, Phase::Waiting).await;
+    let inc = b.join(&out.info().code).unwrap();
+    phase(&inc, Phase::Consent).await;
+    assert!(b.texts().is_empty(), "rien avant l'accord");
+    b.decide(inc.id, true);
+    phase(&inc, Phase::Done).await;
+    phase(&out, Phase::Done).await;
+    assert_eq!(b.texts()[0].text, "mot-de-passe-wifi-123");
+    wait("historique", || !b.entries().is_empty()).await;
+    for side in ["a", "b"] {
+        let saved = fs::read_to_string(tmp.path().join(format!("data-{side}/p2pshare.json"))).unwrap();
+        assert!(!saved.contains("mot-de-passe"));
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn one_code_serves_several_recipients() {
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("x.bin");
+    let data = pattern(3_000_000);
+    fs::write(&file, &data).unwrap();
+    let lookup = MemoryLookup::new();
+    let (a, b) = pair(tmp.path(), Network::Isolated(lookup.clone()));
+    let c = Engine::new(tmp.path().join("data-c"), tmp.path().join("dl-c"), "c".into(), Network::Isolated(lookup));
+    let out = a.open(Content::Files(vec![file]), true).unwrap();
+    phase(&out, Phase::Waiting).await;
+    for (engine, dir) in [(&b, "dl-b"), (&c, "dl-c")] {
+        let inc = engine.join(&out.info().code).unwrap();
+        phase(&inc, Phase::Consent).await;
+        engine.decide(inc.id, true);
+        phase(&inc, Phase::Done).await;
+        assert_eq!(fs::read(tmp.path().join(dir).join("x.bin")).unwrap(), data);
+    }
+    assert_eq!(out.info().recipients, 2);
+    assert_eq!(out.phase(), Phase::Waiting);
+    wait("historique", || a.entries().len() == 2).await;
+    a.control(out.id, Control::Cancel);
+    phase(&out, Phase::Cancelled).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn paired_devices_send_without_typing_a_code() {
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("x.txt");
+    fs::write(&file, "bonjour").unwrap();
+    let (a, b) = isolated(tmp.path());
+
+    let out = a.open(Content::Pairing, false).unwrap();
+    phase(&out, Phase::Waiting).await;
+    let inc = b.join(&out.info().code).unwrap();
+    phase(&inc, Phase::Consent).await;
+    assert!(a.devices().is_empty() && b.devices().is_empty());
+    b.decide(inc.id, true);
+    phase(&out, Phase::Done).await;
+    wait("appairage", || a.devices().len() == 1 && b.devices().len() == 1).await;
+    assert_eq!(a.devices()[0].name, "b");
+    assert_eq!(b.devices()[0].name, "a");
+
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let out = a.send_to(Content::Files(vec![file.clone()]), &a.devices()[0].id).unwrap();
+    wait("invitation", || out.info().reached.is_some()).await;
+    assert_eq!(out.info().reached, Some(true));
+    let mut invited = 0;
+    wait("demande chez b", || {
+        let waiting = b.snapshot(0).transfers;
+        invited = waiting.iter().find(|t| t.info.phase == Phase::Consent).map_or(0, |t| t.id);
+        invited != 0
+    })
+    .await;
+    b.decide(invited, true);
+    phase(&out, Phase::Done).await;
+
+    // Un appareil oublié n'est plus écouté.
+    b.forget(&b.devices()[0].id);
+    let out = a.send_to(Content::Files(vec![file]), &a.devices()[0].id).unwrap();
+    wait("refus", || out.info().reached.is_some()).await;
+    assert_eq!(out.info().reached, Some(false));
+    assert!(b.snapshot(0).transfers.is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_upload_limit_is_respected() {
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("x.bin");
+    fs::write(&file, pattern(3_000_000)).unwrap();
+    let (a, b) = isolated(tmp.path());
+    a.set_limit(2_000_000);
+    let (_out, inc) = offer(&a, &b, vec![file]).await;
+    let start = Instant::now();
+    b.decide(inc.id, true);
+    phase(&inc, Phase::Done).await;
+    assert!(start.elapsed() > Duration::from_millis(1200), "{:?}", start.elapsed());
 }

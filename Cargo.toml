@@ -1,6 +1,6 @@
 [package]
 name = "p2pshare"
-version = "1.1.0"
+version = "1.2.0"
 authors = ["Léo Roure"]
 description = "Partage de fichiers de PC à PC avec un code temporaire"
 edition = "2024"
@@ -20,6 +20,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 dirs = "7"
 hostname = "0.4"
+qrcode = { version = "0.15.0", default-features = false }
 
 [features]
 # Version Microsoft Store : les mises à jour viennent du Store.

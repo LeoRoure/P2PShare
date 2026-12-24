@@ -11,7 +11,7 @@ use iroh::endpoint::{Connection, RecvStream, SendStream};
 use tokio::fs;
 use tokio::sync::mpsc;
 
-use crate::engine::{Control, Engine, Phase, Transfer};
+use crate::engine::{Control, Engine, Kind, MAX_TEXT, Phase, Transfer};
 use crate::files::{self, FileEntry};
 use crate::pipe::{self, Job};
 use crate::wire::{self, Hello, Manifest, Request};
@@ -205,9 +205,12 @@ async fn attempt(
     .map_err(network)?;
     session.connected = true;
 
+    let sender: String = files::clean_name(&manifest.sender);
+    if manifest.text.is_some() || manifest.pair.is_some() {
+        return take_message(engine, t, &conn, &mut tx, manifest, sender).await;
+    }
     let total = files::validate(&manifest.files)?;
     let content = files::content_id(&manifest.files);
-    let sender: String = files::clean_name(&manifest.sender);
     t.update(|i| {
         i.peer = sender;
         i.count = manifest.files.len();
@@ -241,7 +244,7 @@ async fn attempt(
         offsets.push(have);
     }
     t.done.store(offsets.iter().sum(), Ordering::Relaxed);
-    wire::write(&mut tx, &Request { offsets: offsets.clone() })
+    wire::write(&mut tx, &Request { offsets: offsets.clone(), device: None })
         .await
         .map_err(network)?;
     t.update(|i| i.phase = Phase::Running);
@@ -259,6 +262,38 @@ async fn attempt(
 
     publish(&staging, &dir, &manifest.files).await?;
     finish(&conn, &mut tx).await;
+    Ok(())
+}
+
+/// Un texte ou un appairage : rien à écrire sur le disque.
+async fn take_message(
+    engine: &Arc<Engine>,
+    t: &Arc<Transfer>,
+    conn: &Connection,
+    tx: &mut SendStream,
+    manifest: Manifest,
+    sender: String,
+) -> Result<(), Stop> {
+    let invalid = || Stop::Fatal(Phase::Failed, "demande invalide".into());
+    let kind = if manifest.pair.is_some() { Kind::Pair } else { Kind::Text };
+    let text = manifest.text.unwrap_or_default();
+    if !manifest.files.is_empty() || text.len() > MAX_TEXT {
+        return Err(invalid());
+    }
+    t.update(|i| {
+        i.kind = kind;
+        i.peer = sender.clone();
+    });
+    consent(t, conn).await?;
+    let device = (kind == Kind::Pair).then(|| engine.device_id());
+    wire::write(tx, &Request { offsets: Vec::new(), device })
+        .await
+        .map_err(network)?;
+    match manifest.pair {
+        Some(id) => engine.trust(&id, &sender).map_err(|_| invalid())?,
+        None => engine.deliver_text(t, sender, text),
+    }
+    finish(conn, tx).await;
     Ok(())
 }
 

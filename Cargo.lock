@@ -3562,7 +3562,7 @@ dependencies = [
 
 [[package]]
 name = "p2pshare"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "argon2",
  "blake3",
@@ -3571,6 +3571,7 @@ dependencies = [
  "hostname",
  "iroh",
  "iroh-mdns-address-lookup",
+ "qrcode",
  "serde",
  "serde_json",
  "tauri",
@@ -3945,6 +3946,12 @@ checksum = "985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9"
 dependencies = [
  "unicode-ident",
 ]
+
+[[package]]
+name = "qrcode"
+version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ace1a365f55004297f2cf24acfd96d02966246ca423385273b58a7dc873ee14d"
 
 [[package]]
 name = "quick-xml"

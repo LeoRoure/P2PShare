@@ -81,6 +81,40 @@ const TRANSLATIONS = {
   "Vous avez la dernière version": ["You have the latest version", "Tienes la última versión", "Du hast die neueste Version"],
   "Mise à jour impossible pour le moment": ["Update not possible right now", "No se puede actualizar ahora", "Update derzeit nicht möglich"],
   "{first} et {count} autre(s)": ["{first} and {count} more", "{first} y {count} más", "{first} und {count} weitere"],
+  "Fichiers": ["Files", "Archivos", "Dateien"],
+  "Texte ou lien": ["Text or link", "Texto o enlace", "Text oder Link"],
+  "Collez un mot de passe, une adresse, un lien": ["Paste a password, an address, a link", "Pega una contraseña, una dirección, un enlace", "Passwort, Adresse oder Link einfügen"],
+  "Plusieurs destinataires avec le même code": ["Several recipients with the same code", "Varios destinatarios con el mismo código", "Mehrere Empfänger mit demselben Code"],
+  "Ou envoyer directement à": ["Or send directly to", "O enviar directamente a", "Oder direkt senden an"],
+  "Limite d'envoi": ["Upload limit", "Límite de envío", "Upload-Limit"],
+  "Sans limite": ["No limit", "Sin límite", "Kein Limit"],
+  "Appareils de confiance": ["Trusted devices", "Dispositivos de confianza", "Vertraute Geräte"],
+  "Ajouter un appareil": ["Add a device", "Añadir un dispositivo", "Gerät hinzufügen"],
+  "Oublier": ["Forget", "Olvidar", "Entfernen"],
+  "Sur l'autre PC, saisissez le code affiché puis acceptez. Vos deux PC pourront ensuite s'envoyer sans code, tant que l'application est ouverte.": ["On the other PC, enter the code shown and accept. Both PCs can then send to each other without a code, while the app is open.", "En el otro PC, escribe el código mostrado y acepta. Después los dos PC podrán enviarse sin código, mientras la aplicación esté abierta.", "Gib auf dem anderen PC den angezeigten Code ein und bestätige. Danach können beide PCs ohne Code senden, solange die App geöffnet ist."],
+  "Texte": ["Text", "Texto", "Text"],
+  "Appairage d'un appareil": ["Pairing a device", "Emparejar un dispositivo", "Gerät koppeln"],
+  "1 destinataire": ["1 recipient", "1 destinatario", "1 Empfänger"],
+  "{count} destinataires": ["{count} recipients", "{count} destinatarios", "{count} Empfänger"],
+  "Donnez ce code à vos destinataires. Valable 30 minutes, gardez l'application ouverte": ["Give this code to your recipients. Valid for 30 minutes, keep the app open", "Da este código a los destinatarios. Válido 30 minutos, mantén la aplicación abierta", "Gib diesen Code den Empfängern. 30 Minuten gültig, lass die App geöffnet"],
+  "Saisissez ce code sur l'autre PC. Valable 5 minutes": ["Enter this code on the other PC. Valid for 5 minutes", "Escribe este código en el otro PC. Válido 5 minutos", "Gib diesen Code auf dem anderen PC ein. 5 Minuten gültig"],
+  "Copier le lien": ["Copy link", "Copiar enlace", "Link kopieren"],
+  "Lien copié": ["Link copied", "Enlace copiado", "Link kopiert"],
+  "QR code": ["QR code", "Código QR", "QR-Code"],
+  "Invitation envoyée à {name}": ["Invitation sent to {name}", "Invitación enviada a {name}", "Einladung an {name} gesendet"],
+  "{name} est injoignable : ouvrez l'application sur cet appareil, ou donnez-lui le code": ["{name} is unreachable: open the app on that device, or give it the code", "No se puede contactar con {name}: abre la aplicación en ese dispositivo o dale el código", "{name} ist nicht erreichbar: öffne die App auf dem Gerät oder gib den Code weiter"],
+  "{peer} veut vous envoyer un texte": ["{peer} wants to send you a text", "{peer} quiere enviarte un texto", "{peer} möchte dir einen Text senden"],
+  "{peer} veut devenir un appareil de confiance. N'acceptez que si c'est votre PC ou celui d'un proche": ["{peer} wants to become a trusted device. Accept only if it is your PC or someone you know", "{peer} quiere ser un dispositivo de confianza. Acepta solo si es tu PC o de alguien cercano", "{peer} möchte ein vertrautes Gerät werden. Nur annehmen, wenn es dein PC oder der einer vertrauten Person ist"],
+  "Accepter": ["Accept", "Aceptar", "Annehmen"],
+  "Texte reçu de {peer}": ["Text received from {peer}", "Texto recibido de {peer}", "Text von {peer} empfangen"],
+  "Copier": ["Copy", "Copiar", "Kopieren"],
+  "Copié": ["Copied", "Copiado", "Kopiert"],
+  "Ouvrir le lien": ["Open link", "Abrir enlace", "Link öffnen"],
+  "Fermer": ["Close", "Cerrar", "Schließen"],
+  "aucun texte à envoyer": ["no text to send", "no hay texto que enviar", "kein Text zum Senden"],
+  "texte trop long": ["text too long", "texto demasiado largo", "Text zu lang"],
+  "appareil inconnu": ["unknown device", "dispositivo desconocido", "unbekanntes Gerät"],
+  "Derniers transferts": ["Recent transfers", "Transferencias recientes", "Letzte Übertragungen"],
   // Messages venus de l'application (Rust).
   "aucun fichier à envoyer": ["no file to send", "ningún archivo para enviar", "keine Datei zum Senden"],
   "impossible d'envoyer un disque entier": ["a whole drive cannot be sent", "no se puede enviar un disco entero", "ein ganzes Laufwerk kann nicht gesendet werden"],
@@ -122,6 +156,10 @@ function t(key, values = {}) {
 
 /** Traduit la page : le texte français d'origine sert de clé. */
 function translatePage() {
+  for (const node of document.querySelectorAll("[data-i18n-placeholder]")) {
+    node.dataset.i18nPlaceholder ||= node.placeholder;
+    node.placeholder = t(node.dataset.i18nPlaceholder);
+  }
   for (const node of document.querySelectorAll("[data-i18n]")) {
     node.dataset.i18n ||= node.textContent.trim();
     node.textContent = t(node.dataset.i18n);

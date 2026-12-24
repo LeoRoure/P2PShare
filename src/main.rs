@@ -6,7 +6,8 @@ mod update;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use p2pshare::engine::{Control, Engine, Network, Snapshot};
+use p2pshare::code;
+use p2pshare::engine::{Content, Control, Engine, Network, Snapshot};
 use serde::Serialize;
 use tauri::{Manager, RunEvent, State};
 use tauri_plugin_dialog::DialogExt;
@@ -18,9 +19,97 @@ fn snapshot(engine: App, seen: u64) -> Snapshot {
     engine.snapshot(seen)
 }
 
+fn content(paths: Vec<PathBuf>, text: Option<String>) -> Content {
+    match text {
+        Some(text) => Content::Text(text),
+        None => Content::Files(paths),
+    }
+}
+
 #[tauri::command]
-fn share(engine: App, paths: Vec<PathBuf>) -> Result<(), String> {
-    engine.share(paths).map(drop).map_err(|e| e.to_string())
+fn share(engine: App, paths: Vec<PathBuf>, text: Option<String>, multi: bool) -> Result<(), String> {
+    engine
+        .open(content(paths, text), multi)
+        .map(drop)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn send_to(
+    engine: App,
+    device: String,
+    paths: Vec<PathBuf>,
+    text: Option<String>,
+) -> Result<(), String> {
+    engine
+        .send_to(content(paths, text), &device)
+        .map(drop)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn pair(engine: App) -> Result<(), String> {
+    engine
+        .open(Content::Pairing, false)
+        .map(drop)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn forget(engine: App, device: String) {
+    engine.forget(&device)
+}
+
+#[tauri::command]
+fn set_limit(engine: App, limit: u64) {
+    engine.set_limit(limit)
+}
+
+#[derive(Serialize)]
+struct Qr {
+    size: usize,
+    /// Cases noires, ligne par ligne.
+    cells: Vec<bool>,
+}
+
+/// QR code du lien d'un partage ouvert.
+#[tauri::command]
+fn qr(engine: App, id: u64) -> Result<Qr, String> {
+    let t = engine.get(id).ok_or("demande invalide")?;
+    let link = format!("{}{}", code::LINK, t.info().code);
+    let qr = qrcode::QrCode::new(link).map_err(|e| e.to_string())?;
+    Ok(Qr {
+        size: qr.width(),
+        cells: qr.to_colors().into_iter().map(|c| c == qrcode::Color::Dark).collect(),
+    })
+}
+
+#[tauri::command]
+fn dismiss_text(engine: App, id: u64) {
+    engine.dismiss_text(id)
+}
+
+/// N'ouvre qu'une adresse web contenue dans un texte reçu, jamais une valeur de la page.
+#[tauri::command]
+fn open_link(engine: App, id: u64) -> Result<(), String> {
+    let text = engine.texts().into_iter().find(|t| t.id == id).ok_or("demande invalide")?.text;
+    let link = text.trim();
+    let web = link.starts_with("https://") || link.starts_with("http://");
+    if !web || link.len() > 2048 || !link.chars().all(|c| c.is_ascii_graphic() && c != '"') {
+        return Err("demande invalide".into());
+    }
+    std::process::Command::new("rundll32")
+        .args(["url.dll,FileProtocolHandler", link])
+        .spawn()
+        .map(drop)
+        .map_err(|e| e.to_string())
+}
+
+/// Un lien p2pshare:// ne fait que préremplir le code : rien n'est rejoint sans clic.
+fn take_link(engine: &Engine, args: impl IntoIterator<Item = String>) {
+    if let Some(code) = args.into_iter().find_map(|a| code::from_link(&a)) {
+        engine.set_link(code);
+    }
 }
 
 #[tauri::command]
@@ -126,7 +215,10 @@ fn main() {
     // Une seule fenêtre : un second lancement ramène la première devant. Ce module doit
     // rester le premier. Les essais isolés (P2PSHARE_HOME) peuvent en ouvrir plusieurs.
     if std::env::var_os("P2PSHARE_HOME").is_none() {
-        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if let Some(engine) = app.try_state::<Arc<Engine>>() {
+                take_link(&engine, args);
+            }
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.unminimize();
                 let _ = window.show();
@@ -156,6 +248,15 @@ fn main() {
             let engine = tauri::async_runtime::block_on(async {
                 Engine::new(data, downloads, name, Network::Internet)
             });
+            take_link(&engine, std::env::args());
+            let handle = app.handle().clone();
+            engine.on_invite(move || {
+                if let Some(window) = handle.get_webview_window("main") {
+                    let _ = window.unminimize();
+                    let _ = window.request_user_attention(Some(tauri::UserAttentionType::Informational));
+                }
+            });
+            tauri::async_runtime::block_on(async { engine.start_listening() });
             app.manage(engine);
             if let Some(window) = app.get_webview_window("main")
                 && matches!(window.theme(), Ok(tauri::Theme::Dark))
@@ -167,6 +268,13 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             snapshot,
             share,
+            send_to,
+            pair,
+            forget,
+            set_limit,
+            qr,
+            dismiss_text,
+            open_link,
             join,
             decide,
             control,

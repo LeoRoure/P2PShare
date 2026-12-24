@@ -42,7 +42,8 @@
           "English",
           "Spanish",
           "German"
-        ]
+        ],
+        "installerHooks": "windows/hooks.nsh"
       }
     }
   },

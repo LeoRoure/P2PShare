@@ -29,12 +29,21 @@ pub struct Hello {
 pub struct Manifest {
     pub sender: String,
     pub files: Vec<FileEntry>,
+    /// Texte ou lien envoyé à la place de fichiers.
+    #[serde(default)]
+    pub text: Option<String>,
+    /// Appairage : identité durable de l'expéditeur.
+    #[serde(default)]
+    pub pair: Option<String>,
 }
 
 /// Octets déjà reçus pour chaque fichier.
 #[derive(Serialize, Deserialize)]
 pub struct Request {
     pub offsets: Vec<u64>,
+    /// Appairage : identité durable du destinataire.
+    #[serde(default)]
+    pub device: Option<String>,
 }
 
 pub fn close(conn: &Connection, code: u32) {

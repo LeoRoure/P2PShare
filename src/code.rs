@@ -38,6 +38,14 @@ pub fn normalize(input: &str) -> Option<String> {
     (chars.len() == LEN).then(|| format(&chars))
 }
 
+/// Préfixe des liens qui ouvrent l'application.
+pub const LINK: &str = "p2pshare://";
+
+/// Code contenu dans un lien. Rien d'autre qu'un code n'est accepté.
+pub fn from_link(link: &str) -> Option<String> {
+    normalize(link.strip_prefix(LINK)?.trim_end_matches('/'))
+}
+
 pub struct Keys {
     /// Identité du partage.
     pub secret: SecretKey,
@@ -79,5 +87,8 @@ mod tests {
         assert_eq!(normalize("oil00-00000").as_deref(), Some("01100-00000"));
         assert_eq!(normalize("ABC"), None);
         assert_eq!(normalize("UUUUU-UUUUU"), None);
+        assert_eq!(from_link("p2pshare://ABCDE-12345/").as_deref(), Some("ABCDE-12345"));
+        assert_eq!(from_link("p2pshare://ABCDE-12345?x=1"), None);
+        assert_eq!(from_link("https://ABCDE-12345"), None);
     }
 }

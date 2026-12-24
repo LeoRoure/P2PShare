@@ -5,20 +5,55 @@ use std::fs;
 use std::io;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use iroh::address_lookup::memory::MemoryLookup;
 use iroh::endpoint::{Connection, QuicTransportConfig, VarInt, presets};
-use iroh::{Endpoint, SecretKey};
+use iroh::protocol::Router;
+use iroh::{Endpoint, EndpointId, SecretKey};
 use iroh_mdns_address_lookup::MdnsAddressLookup;
 use serde::{Deserialize, Serialize};
 use tokio::runtime::Handle;
 use tokio::sync::{OnceCell, watch};
 
-use crate::{code, receive, send, wire};
+use crate::{code, devices, receive, send, wire};
 
 const MAX_HISTORY: usize = 200;
+/// Taille maximale d'un texte envoyé.
+pub const MAX_TEXT: usize = 64 * 1024;
+const MAX_DEVICES: usize = 20;
+
+/// Ce qu'un partage propose.
+pub enum Content {
+    Files(Vec<PathBuf>),
+    Text(String),
+    /// Faire de deux PC des appareils de confiance.
+    Pairing,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Kind {
+    #[default]
+    Files,
+    Text,
+    Pair,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Device {
+    pub id: String,
+    pub name: String,
+}
+
+/// Texte reçu. Gardé en mémoire seulement : ce peut être un mot de passe.
+#[derive(Clone, Serialize)]
+pub struct Received {
+    pub id: u64,
+    pub peer: String,
+    pub text: String,
+}
 
 #[derive(Clone)]
 pub enum Network {
@@ -84,6 +119,13 @@ pub struct Info {
     pub online: bool,
     /// Réception : dossier de destination.
     pub folder: Option<PathBuf>,
+    pub kind: Kind,
+    /// Envoi : le code sert à plusieurs destinataires.
+    pub multi: bool,
+    pub recipients: usize,
+    /// Appareil de confiance invité, et si l'invitation est arrivée.
+    pub device: String,
+    pub reached: Option<bool>,
 }
 
 pub struct Transfer {
@@ -174,6 +216,8 @@ pub struct Entry {
     /// Gardé seulement pour une réception à reprendre.
     pub code: Option<String>,
     pub folder: Option<PathBuf>,
+    #[serde(default)]
+    pub kind: Kind,
 }
 
 #[derive(Serialize)]
@@ -184,12 +228,24 @@ pub struct Snapshot {
     pub revision: u64,
     /// Absent si la page a déjà cette révision.
     pub history: Option<Vec<Entry>>,
+    pub texts: Vec<Received>,
+    pub devices: Vec<Device>,
+    /// Limite d'envoi en octets par seconde, 0 sans limite.
+    pub limit: u64,
+    /// Code arrivé par un lien, à placer dans le champ. Donné une seule fois.
+    pub link: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Default)]
 struct Store {
     download_dir: Option<PathBuf>,
     history: Vec<Entry>,
+    #[serde(default)]
+    device_key: Option<[u8; 32]>,
+    #[serde(default)]
+    devices: Vec<Device>,
+    #[serde(default)]
+    limit: u64,
 }
 
 pub struct Engine {
@@ -205,12 +261,23 @@ pub struct Engine {
     /// Ensembles de fichiers en cours de réception.
     pub(crate) receiving: Mutex<HashSet<String>>,
     receiver: OnceCell<Endpoint>,
+    listener: OnceCell<Router>,
+    texts: Mutex<Vec<Received>>,
+    link: Mutex<Option<String>>,
+    /// Moment à partir duquel le prochain bloc peut partir.
+    pace: Mutex<Instant>,
+    on_invite: OnceLock<Box<dyn Fn() + Send + Sync>>,
 }
 
-pub(crate) async fn bind(network: &Network, key: Option<SecretKey>) -> io::Result<Endpoint> {
+/// `serving` : le point d'accès reçoit des connexions d'inconnus, ses tampons sont réduits.
+pub(crate) async fn bind(
+    network: &Network,
+    key: Option<SecretKey>,
+    serving: bool,
+) -> io::Result<Endpoint> {
     // Fenêtres élargies : sinon le débit s'effondre sur les liaisons lointaines.
     let transport = QuicTransportConfig::builder().send_window(32 * 1024 * 1024);
-    let transport = if key.is_some() {
+    let transport = if serving {
         transport
             .stream_receive_window(VarInt::from_u32(1024 * 1024))
             .receive_window(VarInt::from_u32(1024 * 1024))
@@ -242,6 +309,11 @@ pub(crate) async fn bind(network: &Network, key: Option<SecretKey>) -> io::Resul
         lookup.add(mdns);
     }
     Ok(endpoint)
+}
+
+/// Vrai pour un transfert que personne n'a rejoint et qui n'a aucun fichier.
+fn unused(info: &Info) -> bool {
+    info.count == 0 && info.peer.is_empty()
 }
 
 impl Engine {
@@ -276,12 +348,17 @@ impl Engine {
             revision: AtomicU64::new(1),
             receiving: Mutex::default(),
             receiver: OnceCell::new(),
+            listener: OnceCell::new(),
+            texts: Mutex::default(),
+            link: Mutex::default(),
+            pace: Mutex::new(Instant::now()),
+            on_invite: OnceLock::new(),
         })
     }
 
     pub(crate) async fn receiver(&self) -> io::Result<Endpoint> {
         self.receiver
-            .get_or_try_init(|| bind(&self.network, None))
+            .get_or_try_init(|| bind(&self.network, None, false))
             .await
             .cloned()
     }
@@ -304,6 +381,11 @@ impl Engine {
                 error: String::new(),
                 online: false,
                 folder: None,
+                kind: Kind::Files,
+                multi: false,
+                recipients: 0,
+                device: String::new(),
+                reached: None,
             }),
             done: Arc::default(),
             control: watch::Sender::new(Control::Run),
@@ -324,14 +406,185 @@ impl Engine {
             .cloned()
     }
 
-    /// Crée un partage et son code. La suite se passe en arrière-plan.
+    /// Crée un partage de fichiers et son code. La suite se passe en arrière-plan.
     pub fn share(self: &Arc<Self>, paths: Vec<PathBuf>) -> io::Result<Arc<Transfer>> {
-        if paths.is_empty() {
-            return Err(crate::files::invalid("aucun fichier à envoyer"));
-        }
+        self.open(Content::Files(paths), false)
+    }
+
+    pub fn open(self: &Arc<Self>, content: Content, multi: bool) -> io::Result<Arc<Transfer>> {
+        let (kind, multi) = match &content {
+            Content::Files(paths) if paths.is_empty() => {
+                return Err(crate::files::invalid("aucun fichier à envoyer"));
+            }
+            Content::Text(text) if text.trim().is_empty() => {
+                return Err(crate::files::invalid("aucun texte à envoyer"));
+            }
+            Content::Text(text) if text.len() > MAX_TEXT => {
+                return Err(crate::files::invalid("texte trop long"));
+            }
+            Content::Files(_) => (Kind::Files, multi),
+            Content::Text(_) => (Kind::Text, multi),
+            Content::Pairing => (Kind::Pair, false),
+        };
         let t = self.add(false, code::generate()?, Phase::Preparing);
-        self.rt.spawn(send::run(self.clone(), t.clone(), paths));
+        t.update(|i| {
+            i.kind = kind;
+            i.multi = multi;
+        });
+        // Abonné avant de lancer la tâche : une annulation immédiate n'est pas perdue.
+        let control = t.control.subscribe();
+        self.rt.spawn(send::run(self.clone(), t.clone(), content, multi, control));
         Ok(t)
+    }
+
+    /// Envoie à un appareil de confiance : le code lui parvient tout seul.
+    pub fn send_to(self: &Arc<Self>, content: Content, device: &str) -> io::Result<Arc<Transfer>> {
+        let device = self
+            .trusted(device)
+            .ok_or_else(|| crate::files::invalid("appareil inconnu"))?;
+        let id: EndpointId = device
+            .id
+            .parse()
+            .map_err(|_| crate::files::invalid("appareil inconnu"))?;
+        let t = self.open(content, false)?;
+        t.update(|i| i.device = device.name.clone());
+        self.rt.spawn(devices::invite(self.clone(), t.clone(), id, device.name));
+        Ok(t)
+    }
+
+    /// Transfert d'un destinataire d'un partage à plusieurs.
+    pub(crate) fn add_recipient(&self, parent: &Info) -> Arc<Transfer> {
+        let t = self.add(false, parent.code.clone(), Phase::Waiting);
+        t.update(|i| {
+            *i = Info {
+                phase: Phase::Waiting,
+                multi: false,
+                recipients: 0,
+                ..parent.clone()
+            }
+        });
+        t
+    }
+
+    pub(crate) fn device_key(&self) -> SecretKey {
+        let (bytes, created) = {
+            let mut store = self.store.lock().unwrap();
+            match store.device_key {
+                Some(bytes) => (bytes, false),
+                None => {
+                    let bytes = SecretKey::generate().to_bytes();
+                    store.device_key = Some(bytes);
+                    (bytes, true)
+                }
+            }
+        };
+        if created {
+            self.save();
+        }
+        SecretKey::from_bytes(&bytes)
+    }
+
+    pub(crate) fn device_id(&self) -> String {
+        self.device_key().public().to_string()
+    }
+
+    pub(crate) fn trusted(&self, id: &str) -> Option<Device> {
+        let store = self.store.lock().unwrap();
+        store.devices.iter().find(|d| d.id == id).cloned()
+    }
+
+    pub fn devices(&self) -> Vec<Device> {
+        self.store.lock().unwrap().devices.clone()
+    }
+
+    pub(crate) fn trust(self: &Arc<Self>, id: &str, name: &str) -> io::Result<()> {
+        let id = id
+            .parse::<EndpointId>()
+            .map_err(|_| crate::files::invalid("demande invalide"))?
+            .to_string();
+        {
+            let mut store = self.store.lock().unwrap();
+            store.devices.retain(|d| d.id != id);
+            store.devices.insert(0, Device { id, name: name.to_owned() });
+            store.devices.truncate(MAX_DEVICES);
+        }
+        self.save();
+        self.start_listening();
+        Ok(())
+    }
+
+    pub fn forget(&self, id: &str) {
+        self.store.lock().unwrap().devices.retain(|d| d.id != id);
+        self.save();
+    }
+
+    pub(crate) async fn listener(self: &Arc<Self>) -> io::Result<&Router> {
+        self.listener.get_or_try_init(|| devices::listen(self)).await
+    }
+
+    /// Écoute les invitations, seulement si des appareils sont de confiance.
+    pub fn start_listening(self: &Arc<Self>) {
+        if self.devices().is_empty() {
+            return;
+        }
+        let engine = self.clone();
+        self.rt.spawn(async move {
+            if let Err(e) = engine.listener().await {
+                eprintln!("invitations indisponibles : {e}");
+            }
+        });
+    }
+
+    /// Appelé quand un appareil de confiance propose un envoi.
+    pub fn on_invite(&self, f: impl Fn() + Send + Sync + 'static) {
+        let _ = self.on_invite.set(Box::new(f));
+    }
+
+    pub(crate) fn invited(self: &Arc<Self>, code: &str, device: &str) -> io::Result<()> {
+        let t = self.join(code)?;
+        t.update(|i| i.peer = device.to_owned());
+        if let Some(notify) = self.on_invite.get() {
+            notify();
+        }
+        Ok(())
+    }
+
+    pub(crate) fn deliver_text(&self, t: &Transfer, peer: String, text: String) {
+        let mut texts = self.texts.lock().unwrap();
+        texts.insert(0, Received { id: t.id, peer, text });
+        texts.truncate(20);
+    }
+
+    pub fn texts(&self) -> Vec<Received> {
+        self.texts.lock().unwrap().clone()
+    }
+
+    pub fn dismiss_text(&self, id: u64) {
+        self.texts.lock().unwrap().retain(|t| t.id != id);
+    }
+
+    pub fn set_link(&self, code: String) {
+        *self.link.lock().unwrap() = Some(code);
+    }
+
+    pub fn set_limit(&self, bytes_per_second: u64) {
+        self.store.lock().unwrap().limit = bytes_per_second;
+        self.save();
+    }
+
+    /// Attend son tour pour que l'ensemble des envois respecte la limite.
+    pub(crate) async fn throttle(&self, len: usize) {
+        let limit = self.store.lock().unwrap().limit;
+        if limit == 0 {
+            return;
+        }
+        let start = {
+            let mut pace = self.pace.lock().unwrap();
+            let start = (*pace).max(Instant::now());
+            *pace = start + Duration::from_secs_f64(len as f64 / limit as f64);
+            start
+        };
+        tokio::time::sleep_until(start.into()).await;
     }
 
     /// Rejoint un partage à partir de son code.
@@ -379,12 +632,15 @@ impl Engine {
     /// Note l'état d'un transfert dans l'historique.
     pub(crate) fn record(&self, t: &Transfer) {
         let info = t.info();
-        if info.count == 0 {
+        // La carte d'un code à plusieurs destinataires n'est pas un transfert.
+        if info.multi || info.kind == Kind::Pair || unused(&info) {
             // Un échec précoce reste visible dans la liste sans être enregistré.
             self.revision.fetch_add(1, Ordering::SeqCst);
             return;
         }
-        let resumable = t.incoming && (info.phase == Phase::Interrupted || !info.phase.finished());
+        let resumable = t.incoming
+            && info.kind == Kind::Files
+            && (info.phase == Phase::Interrupted || !info.phase.finished());
         let entry = Entry {
             id: t.id,
             incoming: t.incoming,
@@ -396,6 +652,7 @@ impl Engine {
             error: info.error,
             code: resumable.then_some(info.code),
             folder: info.folder,
+            kind: info.kind,
         };
         {
             let mut store = self.store.lock().unwrap();
@@ -486,6 +743,10 @@ impl Engine {
             transfers,
             revision,
             history,
+            texts: self.texts(),
+            devices: self.devices(),
+            limit: self.store.lock().unwrap().limit,
+            link: self.link.lock().unwrap().take(),
         }
     }
 
@@ -500,7 +761,7 @@ impl Engine {
         // Les échecs sans liste de fichiers ne sont pas enregistrés, mais restent visibles.
         for t in live {
             let info = t.info();
-            if info.phase.finished() && info.count == 0 {
+            if info.phase.finished() && unused(&info) && info.kind != Kind::Pair && !info.multi {
                 history.insert(
                     0,
                     Entry {
@@ -514,6 +775,7 @@ impl Engine {
                         phase: info.phase,
                         code: None,
                         folder: None,
+                        kind: info.kind,
                     },
                 );
             }
@@ -538,6 +800,9 @@ impl Engine {
         }
         if let Some(endpoint) = self.receiver.get() {
             let _ = tokio::time::timeout(Duration::from_secs(2), endpoint.close()).await;
+        }
+        if let Some(router) = self.listener.get() {
+            let _ = tokio::time::timeout(Duration::from_secs(2), router.shutdown()).await;
         }
     }
 }

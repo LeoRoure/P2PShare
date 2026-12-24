@@ -93,15 +93,36 @@ function renderPicked() {
       el("span", { className: "name", textContent: item.name }),
       el("span", { className: "size", textContent: item.size === null ? t("Dossier") : bytes(item.size) }),
       iconButton("x", t("Retirer {name}", { name: item.name }), () => { picked.delete(item.path); renderPicked(); }))));
-  $("share").disabled = picked.size === 0;
+  updateSend();
 }
+let mode = "files";
+const message = () => (mode === "text" ? $("message").value : null);
+const payload = () => ({ paths: mode === "text" ? [] : [...picked.keys()], text: message() });
+function updateSend() {
+  const ready = mode === "text" ? $("message").value.trim() !== "" : picked.size > 0;
+  $("share").disabled = !ready;
+  for (const b of $("send-devices").children) b.disabled = !ready;
+}
+function setMode(next) {
+  mode = next;
+  for (const b of document.querySelectorAll(".segmented button")) b.setAttribute("aria-pressed", b.dataset.mode === mode);
+  $("drop").hidden = $("picked").hidden = mode === "text";
+  $("message").hidden = mode !== "text";
+  updateSend();
+}
+function sent() {
+  if (mode === "text") $("message").value = "";
+  else picked.clear();
+  renderPicked();
+  refresh();
+}
+for (const b of document.querySelectorAll(".segmented button")) b.onclick = () => setMode(b.dataset.mode);
+$("message").addEventListener("input", updateSend);
 $("pick-files").onclick = async () => addPicked(await call("pick", { folder: false }));
 $("pick-folder").onclick = async () => addPicked(await call("pick", { folder: true }));
 $("share").onclick = async () => {
-  await call("share", { paths: [...picked.keys()] });
-  picked.clear();
-  renderPicked();
-  refresh();
+  await call("share", { ...payload(), multi: $("multi").checked });
+  sent();
 };
 listen("tauri://drag-enter", () => document.body.classList.add("dragging"));
 listen("tauri://drag-leave", () => document.body.classList.remove("dragging"));
@@ -109,6 +130,7 @@ listen("tauri://drag-drop", async (e) => {
   document.body.classList.remove("dragging");
   addPicked(await call("describe", { paths: e.payload.paths }));
   show("home");
+  setMode("files");
 });
 
 /* Recevoir */
@@ -157,27 +179,63 @@ const STATUS = {
   reconnecting: "Connexion perdue, nouvelle tentative",
 };
 
+const nameOf = (x) => x.kind === "text" ? t("Texte") : x.kind === "pair" ? t("Appairage d'un appareil")
+  : x.label ? title(x.label) : null;
+const qrOpen = new Set();
+async function drawQr(box, id) {
+  const { size, cells } = await call("qr", { id });
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute("d", cells.map((dark, i) => (dark ? `M${i % size} ${Math.floor(i / size)}h1v1h-1z` : "")).join(""));
+  svg.setAttribute("viewBox", `0 0 ${size} ${size}`);
+  svg.setAttribute("class", "qr");
+  svg.append(path);
+  box.replaceChildren(svg);
+}
+function ticket(x) {
+  const copy = (value, done) => async () => {
+    await navigator.clipboard.writeText(value);
+    toast(t(done));
+  };
+  const hint = x.phase === "preparing" ? t("Préparation du partage")
+    : !x.online ? t("Joignable sur le réseau local, connexion à Internet en cours")
+    : x.kind === "pair" ? t("Saisissez ce code sur l'autre PC. Valable 5 minutes")
+    : x.multi ? t("Donnez ce code à vos destinataires. Valable 30 minutes, gardez l'application ouverte")
+    : t("Donnez ce code au destinataire. Valable 30 minutes, gardez l'application ouverte");
+  const box = el("div", { hidden: !qrOpen.has(x.id) });
+  if (qrOpen.has(x.id)) drawQr(box, x.id);
+  const toggle = button(t("QR code"), "", () => {
+    box.hidden = !box.hidden;
+    if (box.hidden) qrOpen.delete(x.id);
+    else { qrOpen.add(x.id); drawQr(box, x.id); }
+  });
+  return el("div", { className: "ticket" },
+    el("span", { className: "code", textContent: x.code }),
+    el("div", { className: "buttons" },
+      button(t("Copier le code"), "", copy(x.code, "Code copié")),
+      button(t("Copier le lien"), "", copy(`p2pshare://${x.code}`, "Lien copié")),
+      toggle),
+    el("p", { textContent: hint }),
+    box);
+}
 function buildCard(x) {
   const card = el("article", { className: "card" });
-  const name = x.label ? title(x.label) : x.incoming ? t("Code {code}", { code: x.code }) : t("Nouveau partage");
-  const summary = !x.count ? "" : x.count === 1 ? t("1 fichier, {size}", { size: bytes(x.total) })
+  const name = nameOf(x) ?? (x.incoming ? t("Code {code}", { code: x.code }) : t("Nouveau partage"));
+  const files = !x.count ? "" : x.count === 1 ? t("1 fichier, {size}", { size: bytes(x.total) })
     : t("{count} fichiers, {size}", { count: x.count, size: bytes(x.total) });
+  const people = !x.multi || !x.recipients ? "" : x.recipients === 1 ? t("1 destinataire")
+    : t("{count} destinataires", { count: x.recipients });
   card.append(el("div", { className: "card-head" },
     el("span", { className: "title", textContent: name, title: name }),
-    el("span", { className: "meta", textContent: summary })));
+    el("span", { className: "meta", textContent: [files, people].filter(Boolean).join(", ") })));
 
-  if (!x.incoming && !x.peer && (x.phase === "waiting" || x.phase === "preparing")) {
-    const copy = button(t("Copier le code"), "", async () => {
-      await navigator.clipboard.writeText(x.code);
-      toast(t("Code copié"));
-    });
-    const hint = x.phase === "preparing" ? t("Préparation du partage")
-      : x.online ? t("Donnez ce code au destinataire. Valable 30 minutes, gardez l'application ouverte")
-      : t("Joignable sur le réseau local, connexion à Internet en cours");
-    card.append(el("div", { className: "ticket" },
-      el("span", { className: "code", textContent: x.code }),
-      copy,
-      el("p", { textContent: hint })));
+  if (!x.incoming && !x.peer && (x.phase === "waiting" || x.phase === "preparing")) card.append(ticket(x));
+  if (x.device && x.reached !== null && !x.peer) {
+    card.append(el("p", {
+      className: x.reached ? "invite" : "invite failed",
+      textContent: x.reached ? t("Invitation envoyée à {name}", { name: x.device })
+        : t("{name} est injoignable : ouvrez l'application sur cet appareil, ou donnez-lui le code", { name: x.device }),
+    }));
   }
 
   if (x.peer) {
@@ -194,7 +252,7 @@ function buildCard(x) {
   }
 
   const asking = x.incoming && x.phase === "consent";
-  if (asking) {
+  if (asking && x.count) {
     const list = el("ul", { className: "files" }, ...x.preview.map(([path, size]) =>
       el("li", { className: "file" }, icon("file"),
         el("span", { className: "name", textContent: path, title: path }),
@@ -211,7 +269,7 @@ function buildCard(x) {
   if (asking) {
     actions.append(
       button(t("Refuser"), "secondary", act("decide", { id: x.id, accept: false })),
-      button(t("Accepter et recevoir"), "primary", act("decide", { id: x.id, accept: true })));
+      button(x.kind === "files" ? t("Accepter et recevoir") : t("Accepter"), "primary", act("decide", { id: x.id, accept: true })));
   } else {
     if (x.phase === "paused") {
       actions.append(button(t("Reprendre"), "primary", act("control", { id: x.id, action: "resume" })));
@@ -240,7 +298,10 @@ function updateCard(card, x) {
     if (x.speed > 0) parts.push(el("span", { textContent: `${bytes(x.speed)}/s` }));
     if (x.eta !== null) parts.push(el("span", { textContent: t("Encore {time}", { time: duration(x.eta) }) }));
   } else if (x.incoming && x.phase === "consent") {
-    parts.push(el("span", { textContent: t("{peer} veut vous envoyer ces fichiers", { peer: x.peer }) }));
+    const question = x.kind === "text" ? "{peer} veut vous envoyer un texte"
+      : x.kind === "pair" ? "{peer} veut devenir un appareil de confiance. N'acceptez que si c'est votre PC ou celui d'un proche"
+      : "{peer} veut vous envoyer ces fichiers";
+    parts.push(el("span", { textContent: t(question, { peer: x.peer }) }));
   } else {
     parts.push(el("span", { textContent: t(STATUS[x.phase] ?? "") }));
   }
@@ -256,7 +317,7 @@ function renderActive(transfers) {
   ordered.forEach((t, index) => {
     seen.add(t.id);
     // La carte n'est reconstruite que si sa structure change : les boutons restent cliquables.
-    const shape = [t.phase, t.peer, t.label, t.count, t.online, t.relayed].join("|");
+    const shape = [t.phase, t.peer, t.label, t.count, t.online, t.relayed, t.kind, t.recipients, t.reached].join("|");
     let entry = cards.get(t.id);
     if (!entry || entry.shape !== shape) {
       const node = buildCard(t);
@@ -301,14 +362,69 @@ function renderHistory(history) {
     return el("li", {},
       icon(e.incoming ? "down" : "up"),
       el("div", {},
-        el("div", { className: "name", textContent: title(e.label), title: title(e.label) }),
+        el("div", { className: "name", textContent: nameOf(e) ?? title(e.label), title: nameOf(e) ?? title(e.label) }),
         el("small", { textContent: detail, title: detail })),
       el("span", { className: `state ${e.phase}`, textContent: t(ENDINGS[e.phase]) + (e.total ? `, ${bytes(e.total)}` : "") }),
       tools);
   });
+  $("recent-list").replaceChildren(...(history.length ? history.slice(0, 10).map((e) => {
+    const name = nameOf(e) ?? title(e.label);
+    return el("li", { className: "file", title: name }, icon(e.incoming ? "down" : "up"),
+      el("span", { className: "name", textContent: name }),
+      el("span", { className: `size ${e.phase}`, textContent: t(ENDINGS[e.phase]) }));
+  }) : [el("li", { className: "hint", textContent: t("Vos transferts terminés apparaîtront ici") })]));
   $("history-list").replaceChildren(...(rows.length ? rows
     : [el("li", { className: "empty", textContent: t("Vos transferts terminés apparaîtront ici") })]));
 }
+
+/* Textes reçus et appareils de confiance */
+let texts = [];
+let devices = [];
+let shown = "";
+function renderTexts() {
+  $("texts").replaceChildren(...texts.map((m) => {
+    const actions = el("div", { className: "actions" });
+    if (/^https?:\/\/[!#-~]+$/.test(m.text.trim())) {
+      actions.append(button(t("Ouvrir le lien"), "secondary", () => call("open_link", { id: m.id })));
+    }
+    actions.append(
+      button(t("Fermer"), "quiet", act("dismiss_text", { id: m.id })),
+      button(t("Copier"), "primary", async () => {
+        await navigator.clipboard.writeText(m.text);
+        toast(t("Copié"));
+      }));
+    return el("article", { className: "card" },
+      el("div", { className: "card-head" }, el("span", { className: "title", textContent: t("Texte reçu de {peer}", { peer: m.peer }) })),
+      el("div", { className: "received", textContent: m.text }),
+      actions);
+  }));
+}
+function renderDevices() {
+  $("devices").replaceChildren(...devices.map((d) =>
+    el("li", {}, el("span", { textContent: d.name }), button(t("Oublier"), "quiet", act("forget", { device: d.id })))));
+  $("send-to").hidden = devices.length === 0;
+  $("send-devices").replaceChildren(...devices.map((d) =>
+    button(d.name, "secondary", async () => {
+      await call("send_to", { device: d.id, ...payload() });
+      sent();
+    })));
+  updateSend();
+}
+const LIMITS = [0, 1, 5, 10, 25, 50];
+function renderLimits() {
+  const current = $("limit").value;
+  $("limit").replaceChildren(...LIMITS.map((mb) => {
+    const value = mb * 1024 * 1024;
+    return el("option", { value, textContent: mb ? `${bytes(value)}/s` : t("Sans limite") });
+  }));
+  $("limit").value = current || "0";
+}
+$("limit").onchange = () => call("set_limit", { limit: Number($("limit").value) });
+$("pair").onclick = async () => {
+  await call("pair");
+  show("home");
+  refresh();
+};
 
 /* Mise à jour : vérifiée au lancement, puis toutes les six heures. */
 const updateButton = $("update");
@@ -363,6 +479,9 @@ function applyLanguage() {
   renderPicked();
   renderHistory(history);
   renderUpdate();
+  renderLimits();
+  renderTexts();
+  renderDevices();
 }
 function save(key, value) {
   prefs[key] = value;
@@ -392,6 +511,21 @@ async function refresh() {
   try {
     const state = await invoke("snapshot", { seen: revision });
     active = state.transfers.length;
+    // Redessinés seulement s'ils changent : une sélection de texte reste en place.
+    const key = JSON.stringify([state.texts, state.devices]);
+    if (key !== shown) {
+      shown = key;
+      texts = state.texts;
+      devices = state.devices;
+      renderTexts();
+      renderDevices();
+    }
+    if (document.activeElement !== $("limit")) $("limit").value = state.limit;
+    if (state.link) {
+      show("home");
+      setCode(state.link);
+      $("join-button").focus();
+    }
     $("dir-path").textContent = state.download_dir;
     if (state.history) {
       history = state.history;
@@ -401,7 +535,7 @@ async function refresh() {
     // Une carte qui disparaît annonce son issue.
     for (const id of renderActive(state.transfers)) {
       const e = history.find((h) => h.id === id);
-      if (e) toast(e.error ? t(e.error) : `${t(ENDINGS[e.phase])} : ${title(e.label)}`);
+      if (e) toast(e.error ? t(e.error) : `${t(ENDINGS[e.phase])} : ${nameOf(e) ?? title(e.label)}`);
     }
   } finally {
     busy = false;

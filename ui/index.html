@@ -26,12 +26,18 @@
   </header>
 
   <main id="home">
+    <section id="texts" aria-label="Textes reçus"></section>
     <section id="active" aria-label="Transferts en cours"></section>
 
     <div class="start">
       <section class="panel" aria-labelledby="send-title">
         <h2 id="send-title" data-i18n>Envoyer</h2>
-        <div class="drop">
+        <div class="segmented" role="group">
+          <button type="button" data-mode="files" aria-pressed="true" data-i18n>Fichiers</button>
+          <button type="button" data-mode="text" aria-pressed="false" data-i18n>Texte ou lien</button>
+        </div>
+        <div class="drop" id="drop">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4 M7 9l5-5 5 5 M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
           <p data-i18n>Glissez des fichiers ou un dossier ici</p>
           <div class="row">
             <button class="secondary" id="pick-files" data-i18n>Choisir des fichiers</button>
@@ -39,7 +45,13 @@
           </div>
         </div>
         <ul id="picked"></ul>
+        <textarea id="message" maxlength="20000" spellcheck="false" placeholder="Collez un mot de passe, une adresse, un lien" data-i18n-placeholder hidden></textarea>
+        <label class="check"><input type="checkbox" id="multi"><span data-i18n>Plusieurs destinataires avec le même code</span></label>
         <button class="primary" id="share" data-i18n disabled>Créer un code</button>
+        <div id="send-to" hidden>
+          <span data-i18n>Ou envoyer directement à</span>
+          <div class="row" id="send-devices"></div>
+        </div>
       </section>
 
       <section class="panel" aria-labelledby="receive-title">
@@ -51,6 +63,11 @@
           <p class="error" id="join-error" role="alert"></p>
         </form>
         <p class="note" data-i18n>Vous verrez la liste des fichiers avant de les accepter</p>
+      </section>
+
+      <section class="panel recent" aria-labelledby="recent-title">
+        <h2 id="recent-title" data-i18n>Derniers transferts</h2>
+        <ul id="recent-list"></ul>
       </section>
     </div>
 
@@ -89,6 +106,18 @@
           <label data-accent="raspberry"><input type="radio" name="accent" value="raspberry"><span data-i18n>Framboise</span></label>
         </div>
       </fieldset>
+      <label class="setting" for="limit">
+        <span data-i18n>Limite d'envoi</span>
+        <select id="limit"></select>
+      </label>
+      <div class="setting">
+        <span data-i18n>Appareils de confiance</span>
+        <div>
+          <ul id="devices"></ul>
+          <button class="secondary" id="pair" data-i18n>Ajouter un appareil</button>
+          <p class="hint" data-i18n>Sur l'autre PC, saisissez le code affiché puis acceptez. Vos deux PC pourront ensuite s'envoyer sans code, tant que l'application est ouverte.</p>
+        </div>
+      </div>
       <div class="setting">
         <span data-i18n>Version</span>
         <span id="version"></span>

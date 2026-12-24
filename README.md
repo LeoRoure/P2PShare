@@ -1,6 +1,12 @@
 # <img src="icons/icon.png" alt="" width="40" align="top"> P2P Share
 
-Send files and folders from one PC to another, over the internet or a local network, with a temporary code. Windows 10 and 11. Available in French, English, Spanish and German, with light and dark themes and five colours (**Settings** tab).
+Send files and folders from one PC to another, over the internet or a local network, with a temporary code. - Send files, folders, or a piece of text or a link
+- One code for one recipient, or for several
+- Share links (`p2pshare://CODE`) and QR codes
+- Trusted devices: pair two PCs once, then send without typing a code
+- Optional upload limit
+
+Windows 10 and 11. Available in French, English, Spanish and German, with light and dark themes and five colours (**Settings** tab).
 
 ## Install
 
