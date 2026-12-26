@@ -462,8 +462,8 @@ function renderTexts() {
       el("div", { className: "received", textContent: m.text }));
   }));
 }
-// L'état vient des annonces du réseau local ; hors de ce réseau, un appareil reste joignable par Internet.
-const where = (d) => el("span", { className: d.address ? "size" : "size word", textContent: d.address ?? t(d.nearby ? "Réseau local" : "Hors réseau local") });
+// Présence : les appareils proches sont vus en direct ; les autres restent joignables par Internet.
+const where = (d) => el("span", { className: d.address ? "size" : "size word", textContent: d.address ?? t(d.nearby ? "Proche" : "Par Internet") });
 const dot = (on) => el("i", { className: on ? "dot on" : "dot" });
 function renderDevices() {
   $("devices").replaceChildren(...devices.map((d) =>
@@ -579,7 +579,7 @@ function renderStatus(transfers) {
   const running = transfers.filter((x) => x.phase === "running");
   $("status").classList.toggle("busy", running.length > 0);
   if (!running.length) {
-    $("status").textContent = `${t("PRÊT")} · ${t(online ? "RÉSEAU LOCAL" : "HORS LIGNE")}`;
+    $("status").textContent = `${t("PRÊT")} · ${t(online ? "EN LIGNE" : "HORS LIGNE")}`;
     return;
   }
   const speed = (incoming) => running.filter((x) => x.incoming === incoming).reduce((sum, x) => sum + x.speed, 0);
