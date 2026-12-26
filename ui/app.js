@@ -507,7 +507,7 @@ function renderUpdate() {
   $("check-update").hidden = Boolean(update.store);
   $("check-update").textContent = version ? t("Installer la version {version} et redémarrer", { version }) : t("Rechercher une mise à jour");
   $("version").textContent = update.current;
-  $("build").textContent = update.current ? `MIT · v${update.current}` : "MIT";
+  $("build").textContent = update.current ? `v${update.current}` : "";
 }
 async function checkUpdate() {
   update = await invoke("check_update");
