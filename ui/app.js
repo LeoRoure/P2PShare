@@ -307,9 +307,9 @@ function buildCard(x) {
       track.append(el("span", { className: "via", textContent: x.relayed ? t("via relais") : t("direct") }));
     }
     card.append(el("div", { className: "route" },
-      el("div", { className: "node", title: from }, icon("monitor"), el("span", { textContent: from })),
+      el("div", { className: "node", title: from }, el("i", { className: "obj obj-pc" }), el("span", { textContent: from })),
       track,
-      el("div", { className: "node", title: to }, icon("monitor"), el("span", { textContent: to }))));
+      el("div", { className: "node", title: to }, el("i", { className: "obj obj-pc" }), el("span", { textContent: to }))));
   }
 
   const asking = x.incoming && x.phase === "consent";

@@ -1,6 +1,6 @@
 [package]
 name = "p2pshare"
-version = "1.5.0"
+version = "1.6.0"
 authors = ["Léo Roure"]
 description = "Partage de fichiers de PC à PC avec un code temporaire"
 edition = "2024"
