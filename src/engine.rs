@@ -1,6 +1,7 @@
 //! État de l'application : transferts en cours, réglages et historique.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::net::IpAddr;
 use std::fs;
 use std::io;
 use std::path::PathBuf;
@@ -45,6 +46,16 @@ pub enum Kind {
 pub struct Device {
     pub id: String,
     pub name: String,
+}
+
+/// Appareil de confiance, tel que la page l'affiche.
+#[derive(Serialize)]
+pub struct Peer {
+    #[serde(flatten)]
+    pub device: Device,
+    /// Vu en ce moment sur le réseau local.
+    pub nearby: bool,
+    pub address: Option<IpAddr>,
 }
 
 /// Texte reçu. Gardé en mémoire seulement : ce peut être un mot de passe.
@@ -229,7 +240,7 @@ pub struct Snapshot {
     /// Absent si la page a déjà cette révision.
     pub history: Option<Vec<Entry>>,
     pub texts: Vec<Received>,
-    pub devices: Vec<Device>,
+    pub devices: Vec<Peer>,
     /// Limite d'envoi en octets par seconde, 0 sans limite.
     pub limit: u64,
     /// Code arrivé par un lien, à placer dans le champ. Donné une seule fois.
@@ -262,6 +273,8 @@ pub struct Engine {
     pub(crate) receiving: Mutex<HashSet<String>>,
     receiver: OnceCell<Endpoint>,
     listener: OnceCell<Router>,
+    /// Appareils annoncés sur le réseau local, avec leur adresse.
+    nearby: Mutex<HashMap<EndpointId, Option<IpAddr>>>,
     texts: Mutex<Vec<Received>>,
     link: Mutex<Option<String>>,
     /// Moment à partir duquel le prochain bloc peut partir.
@@ -274,7 +287,7 @@ pub(crate) async fn bind(
     network: &Network,
     key: Option<SecretKey>,
     serving: bool,
-) -> io::Result<Endpoint> {
+) -> io::Result<(Endpoint, Option<MdnsAddressLookup>)> {
     // Fenêtres élargies : sinon le débit s'effondre sur les liaisons lointaines.
     let transport = QuicTransportConfig::builder().send_window(32 * 1024 * 1024);
     let transport = if serving {
@@ -302,13 +315,15 @@ pub(crate) async fn bind(
     }
     let endpoint = builder.bind().await.map_err(io::Error::other)?;
     // Réseau local sans Internet. Son échec ne bloque pas le reste.
+    let mut local = None;
     if matches!(network, Network::Internet)
         && let Ok(mdns) = MdnsAddressLookup::builder().build(endpoint.id())
         && let Ok(lookup) = endpoint.address_lookup()
     {
-        lookup.add(mdns);
+        lookup.add(mdns.clone());
+        local = Some(mdns);
     }
-    Ok(endpoint)
+    Ok((endpoint, local))
 }
 
 /// Vrai pour un transfert que personne n'a rejoint et qui n'a aucun fichier.
@@ -349,6 +364,7 @@ impl Engine {
             receiving: Mutex::default(),
             receiver: OnceCell::new(),
             listener: OnceCell::new(),
+            nearby: Mutex::default(),
             texts: Mutex::default(),
             link: Mutex::default(),
             pace: Mutex::new(Instant::now()),
@@ -358,7 +374,7 @@ impl Engine {
 
     pub(crate) async fn receiver(&self) -> io::Result<Endpoint> {
         self.receiver
-            .get_or_try_init(|| bind(&self.network, None, false))
+            .get_or_try_init(|| async { Ok(bind(&self.network, None, false).await?.0) })
             .await
             .cloned()
     }
@@ -491,6 +507,26 @@ impl Engine {
     pub(crate) fn trusted(&self, id: &str) -> Option<Device> {
         let store = self.store.lock().unwrap();
         store.devices.iter().find(|d| d.id == id).cloned()
+    }
+
+    pub(crate) fn seen(&self, id: EndpointId, address: Option<IpAddr>) {
+        self.nearby.lock().unwrap().insert(id, address);
+    }
+
+    pub(crate) fn gone(&self, id: &EndpointId) {
+        self.nearby.lock().unwrap().remove(id);
+    }
+
+    fn peers(&self) -> Vec<Peer> {
+        let devices = self.devices();
+        let nearby = self.nearby.lock().unwrap();
+        devices
+            .into_iter()
+            .map(|device| {
+                let seen = device.id.parse().ok().and_then(|id: EndpointId| nearby.get(&id));
+                Peer { nearby: seen.is_some(), address: seen.copied().flatten(), device }
+            })
+            .collect()
     }
 
     pub fn devices(&self) -> Vec<Device> {
@@ -744,7 +780,7 @@ impl Engine {
             revision,
             history,
             texts: self.texts(),
-            devices: self.devices(),
+            devices: self.peers(),
             limit: self.store.lock().unwrap().limit,
             link: self.link.lock().unwrap().take(),
         }

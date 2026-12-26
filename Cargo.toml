@@ -1,6 +1,6 @@
 [package]
 name = "p2pshare"
-version = "1.6.0"
+version = "2.0.0"
 authors = ["Léo Roure"]
 description = "Partage de fichiers de PC à PC avec un code temporaire"
 edition = "2024"
@@ -8,6 +8,7 @@ edition = "2024"
 [dependencies]
 iroh = { version = "1.7", default-features = false, features = ["portmapper", "tls-ring-ml-kem", "fast-apple-datapath"] }
 iroh-mdns-address-lookup = "0.6"
+n0-future = "0.3"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "fs", "io-util", "sync", "time"] }
 tauri = { version = "2", features = ["custom-protocol"] }
 tauri-plugin-dialog = "2"

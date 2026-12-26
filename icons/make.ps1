@@ -1,4 +1,4 @@
-# Regenere icon.ico, icon.png et ui/logo.png depuis le rendu Blender logo.png (voir logo.py).
+# Regenere icon.ico et icon.png depuis le rendu Blender logo.png (voir logo.py).
 Add-Type -AssemblyName System.Drawing
 $source = [System.Drawing.Image]::FromFile("$PSScriptRoot\logo.png")
 function New-Png([int]$s) {
@@ -29,5 +29,4 @@ foreach ($p in $pngs) { $w.Write([byte[]]$p) }
 $w.Flush()
 [System.IO.File]::WriteAllBytes("$PSScriptRoot\icon.ico", $out.ToArray())
 [System.IO.File]::WriteAllBytes("$PSScriptRoot\icon.png", (New-Png 256))
-[System.IO.File]::WriteAllBytes("$PSScriptRoot\..\ui\logo.png", (New-Png 96))
 $source.Dispose()

@@ -4,13 +4,14 @@ const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 const $ = (id) => document.getElementById(id);
 
+// Tracés Lucide (licence ISC).
 const ICONS = {
-  folder: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
-  file: "M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z M14 3v5h5",
-  x: "M6 6l12 12 M18 6 6 18",
-  up: "M12 19V5 M6 11l6-6 6 6",
-  down: "M12 5v14 M6 13l6 6 6-6",
-  monitor: "M3 5h18v11H3z M9 20h6 M12 16v4",
+  folder: "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z",
+  file: "M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z M14 2v4a2 2 0 0 0 2 2h4",
+  x: "M18 6 6 18 M6 6l12 12",
+  up: "M5 12l7-7 7 7 M12 19V5",
+  down: "M12 5v14 M19 12l-7 7-7-7",
+  right: "M5 12h14 M12 5l7 7-7 7",
 };
 
 function icon(name) {
@@ -76,7 +77,6 @@ function show(view) {
     else tab.removeAttribute("aria-current");
   }
   for (const id of ["home", "history", "settings"]) $(id).hidden = view !== id;
-  $("live").hidden = view !== "home";
 }
 // Recliquer sur l'onglet ouvert ramène à l'accueil.
 for (const tab of document.querySelectorAll(".tab")) {
@@ -99,8 +99,12 @@ function renderPicked() {
     el("li", { className: "file", title: item.path },
       icon(item.is_dir ? "folder" : "file"),
       el("span", { className: "name", textContent: item.name }),
-      el("span", { className: "size", textContent: item.size === null ? t("Dossier") : bytes(item.size) }),
+      el("span", { className: item.size === null ? "size word" : "size", textContent: item.size === null ? t("Dossier") : bytes(item.size) }),
       iconButton("x", t("Retirer {name}", { name: item.name }), () => { picked.delete(item.path); renderPicked(); }))));
+  const items = [...picked.values()];
+  const size = items.reduce((sum, item) => sum + (item.size ?? 0), 0);
+  $("queue-total").textContent = [items.length === 1 ? t("1 élément") : t("{count} éléments", { count: items.length }),
+    size ? bytes(size) : ""].filter(Boolean).join("  ");
   stage();
   updateSend();
 }
@@ -110,40 +114,30 @@ const payload = () => ({ paths: mode === "text" ? [] : [...picked.keys()], text:
 function updateSend() {
   const ready = mode === "text" ? $("message").value.trim() !== "" : picked.size > 0;
   $("share").disabled = !ready;
-  for (const b of $("send-devices").children) b.disabled = !ready;
+  for (const b of $("send-devices").querySelectorAll("button")) b.disabled = !ready;
 }
 function setMode(next) {
   mode = next;
   stage();
   updateSend();
 }
-// La carte ne montre qu'une étape à la fois.
-let joining = false;
 function stage() {
-  $("home").dataset.state = joining ? "join" : mode === "text" ? "text" : picked.size ? "files" : "idle";
+  $("home").dataset.state = mode === "text" ? "text" : picked.size ? "files" : "idle";
+  if (mode === "text") $("queue-total").textContent = t("Texte ou lien");
 }
 function home() {
-  joining = false;
   picked.clear();
   $("message").value = "";
   mode = "files";
   renderPicked();
 }
-function receive() {
-  joining = true;
-  stage();
-  codeInput.focus();
-}
 function sent() {
-  if (mode === "text") $("message").value = "";
-  else picked.clear();
-  renderPicked();
+  home();
   refresh();
-  scrollTo(0, 0);
+  $("live").scrollTop = 0;
 }
 $("write-text").onclick = () => { setMode("text"); $("message").focus(); };
-$("discard").onclick = $("back").onclick = home;
-$("receive-mode").onclick = receive;
+$("discard").onclick = home;
 $("add-files").onclick = () => pick(false);
 $("add-folder").onclick = () => pick(true);
 $("message").addEventListener("input", updateSend);
@@ -162,7 +156,6 @@ listen("tauri://drag-leave", () => document.body.classList.remove("dragging"));
 listen("tauri://drag-drop", async (e) => {
   document.body.classList.remove("dragging");
   addPicked(await call("describe", { paths: e.payload.paths }));
-  joining = false;
   show("home");
   setMode("files");
 });
@@ -170,11 +163,7 @@ listen("tauri://drag-drop", async (e) => {
 // Dix cases, une par caractère du code.
 function fillCells(box, code) {
   if (!box.children.length) {
-    for (let i = 0; i < 10; i++) {
-      const cell = el("span");
-      cell.style.setProperty("--i", i);
-      box.append(cell);
-    }
+    for (let i = 0; i < 10; i++) box.append(el("span"));
   }
   [...box.children].forEach((cell, i) => {
     cell.textContent = code[i] ?? "";
@@ -206,7 +195,6 @@ $("join").onsubmit = async (e) => {
   try {
     await invoke("join", { code: codeInput.value });
     setCode("");
-    home();
     refresh();
   } catch (error) {
     $("join-error").textContent = t(String(error));
@@ -245,7 +233,6 @@ async function drawQr(box, id) {
   svg.append(path);
   box.replaceChildren(svg);
 }
-const ticketsSeen = new Set();
 function ticket(x) {
   const copy = (value, done) => async () => {
     await navigator.clipboard.writeText(value);
@@ -258,23 +245,16 @@ function ticket(x) {
     : t("Donnez ce code au destinataire. Valable 30 minutes, gardez l'application ouverte");
   const box = el("div", { hidden: !qrOpen.has(x.id) });
   if (qrOpen.has(x.id)) drawQr(box, x.id);
-  const toggle = button(t("QR code"), "", () => {
+  const toggle = button(t("QR code"), "secondary", () => {
     box.hidden = !box.hidden;
     if (box.hidden) qrOpen.delete(x.id);
     else { qrOpen.add(x.id); drawQr(box, x.id); }
   });
-  // Les cases n'arrivent qu'à la création du code, pas à chaque mise à jour de la carte.
-  const fresh = !ticketsSeen.has(x.id);
-  ticketsSeen.add(x.id);
-  const code = el("div", { className: "code", title: x.code },
-    fillCells(el("div", { className: "cells" }), x.code.replace("-", "")));
-  code.setAttribute("role", "img");
-  code.setAttribute("aria-label", x.code);
-  return el("div", { className: fresh ? "ticket enter" : "ticket" },
-    code,
+  return el("div", { className: "ticket" },
+    el("span", { className: "code", textContent: x.code }),
     el("div", { className: "buttons" },
-      button(t("Copier le code"), "", copy(x.code, "Code copié")),
-      button(t("Copier le lien"), "", copy(`p2pshare://${x.code}`, "Lien copié")),
+      button(t("Copier le code"), "secondary", copy(x.code, "Code copié")),
+      button(t("Copier le lien"), "secondary", copy(`p2pshare://${x.code}`, "Lien copié")),
       toggle),
     el("p", { textContent: hint }),
     box);
@@ -286,9 +266,12 @@ function buildCard(x) {
     : t("{count} fichiers, {size}", { count: x.count, size: bytes(x.total) });
   const people = !x.multi || !x.recipients ? "" : x.recipients === 1 ? t("1 destinataire")
     : t("{count} destinataires", { count: x.recipients });
+  const asking = x.incoming && x.phase === "consent";
+  const actions = el("div", { className: "actions" });
   card.append(el("div", { className: "card-head" },
     el("span", { className: "title", textContent: name, title: name }),
-    el("span", { className: "meta", textContent: [files, people].filter(Boolean).join(", ") })));
+    el("span", { className: "meta", textContent: [files, people].filter(Boolean).join(", ") }),
+    actions));
 
   if (!x.incoming && !x.peer && (x.phase === "waiting" || x.phase === "preparing")) card.append(ticket(x));
   if (x.device && x.reached !== null && !x.peer) {
@@ -303,30 +286,28 @@ function buildCard(x) {
     const [from, to] = x.incoming ? [x.peer, t("Ce PC")] : [t("Ce PC"), x.peer];
     const track = el("div", { className: "track" }, el("div", { className: "fill" }));
     track.setAttribute("role", "progressbar");
-    if (x.relayed !== null) {
-      track.append(el("span", { className: "via", textContent: x.relayed ? t("via relais") : t("direct") }));
-    }
+    track.setAttribute("aria-label", name);
     card.append(el("div", { className: "route" },
-      el("div", { className: "node", title: from }, el("i", { className: "obj obj-pc" }), el("span", { textContent: from })),
-      track,
-      el("div", { className: "node", title: to }, el("i", { className: "obj obj-pc" }), el("span", { textContent: to }))));
+      el("span", { textContent: from, title: from }), icon("right"), el("span", { textContent: to, title: to }),
+      x.relayed === null ? null : el("span", { className: "via", textContent: x.relayed ? t("via relais") : t("direct") })),
+      asking ? "" : track);
   }
 
-  const asking = x.incoming && x.phase === "consent";
-  if (asking && x.count) {
-    const list = el("ul", { className: "files" }, ...x.preview.map(([path, size]) =>
+  card.append(el("div", { className: "status" }));
+
+  const moving = ["running", "paused", "peer_paused", "reconnecting"].includes(x.phase) && x.count > 1;
+  if (asking && x.count || moving) {
+    const list = el("ul", { className: moving ? "files moving" : "files" }, ...x.preview.map(([path, size]) =>
       el("li", { className: "file" }, icon("file"),
         el("span", { className: "name", textContent: path, title: path }),
-        el("span", { className: "size", textContent: bytes(size) }))));
+        el("span", { className: "size", textContent: bytes(size) }),
+        moving ? el("i", { className: "track" }, el("i", { className: "fill" })) : null)));
     if (x.count > x.preview.length) {
       list.append(el("li", { className: "file", textContent: t("et {count} autres fichiers", { count: x.count - x.preview.length }) }));
     }
     card.append(list);
   }
 
-  card.append(el("div", { className: "status" }));
-
-  const actions = el("div", { className: "actions" });
   if (asking) {
     actions.append(
       button(t("Refuser"), "secondary", act("decide", { id: x.id, accept: false })),
@@ -339,25 +320,39 @@ function buildCard(x) {
     }
     actions.append(button(t("Annuler"), "quiet", act("control", { id: x.id, action: "cancel" })));
   }
-  card.append(actions);
   return card;
 }
 
 function updateCard(card, x) {
   const ratio = x.total ? Math.min(1, x.done / x.total) : 0;
-  const fill = card.querySelector(".fill");
+  const fill = card.querySelector(":scope > .track .fill");
   if (fill) {
     fill.style.transform = `scaleX(${ratio})`;
     fill.parentElement.setAttribute("aria-valuenow", Math.round(ratio * 100));
   }
+  const list = card.querySelector(".moving");
+  if (list) {
+    // Les fichiers partent dans l'ordre de la liste : le total dit où en est chacun.
+    let left = x.done, current = 0;
+    x.preview.forEach(([, size], i) => {
+      const part = size ? Math.min(1, left / size) : 1;
+      if (left > 0) current = i;
+      left = Math.max(0, left - size);
+      list.children[i].querySelector(".fill").style.transform = `scaleX(${part})`;
+    });
+    if (list.dataset.current !== String(current)) {
+      list.dataset.current = current;
+      list.scrollTop = list.children[current].offsetTop - list.offsetTop - 28;
+    }
+  }
   const parts = [];
   if (x.done > 0 || x.phase === "running") {
     parts.push(el("strong", { textContent: `${Math.floor(ratio * 100)} %` }),
-      el("span", { textContent: t("{done} sur {total}", { done: bytes(x.done), total: bytes(x.total) }) }));
+      el("span", { className: "num", textContent: t("{done} sur {total}", { done: bytes(x.done), total: bytes(x.total) }) }));
   }
   if (x.phase === "running") {
-    if (x.speed > 0) parts.push(el("span", { textContent: `${bytes(x.speed)}/s` }));
-    if (x.eta !== null) parts.push(el("span", { textContent: t("Encore {time}", { time: duration(x.eta) }) }));
+    if (x.speed > 0) parts.push(el("span", { className: "num", textContent: `${bytes(x.speed)}/s` }));
+    if (x.eta !== null) parts.push(el("span", { className: "num", textContent: t("Encore {time}", { time: duration(x.eta) }) }));
   } else if (x.incoming && x.phase === "consent") {
     const question = x.kind === "text" ? "{peer} veut vous envoyer un texte"
       : x.kind === "pair" ? "{peer} veut devenir un appareil de confiance. N'acceptez que si c'est votre PC ou celui d'un proche"
@@ -382,7 +377,6 @@ function renderActive(transfers) {
     let entry = cards.get(t.id);
     if (!entry || entry.shape !== shape) {
       const node = buildCard(t);
-      if (!entry) node.classList.add("enter");
       entry?.node.replaceWith(node);
       entry = { node, shape };
       cards.set(t.id, entry);
@@ -426,18 +420,30 @@ function renderHistory(history) {
       el("div", {},
         el("div", { className: "name", textContent: nameOf(e) ?? title(e.label), title: nameOf(e) ?? title(e.label) }),
         el("small", { textContent: detail, title: detail })),
-      el("span", { className: `state ${e.phase}`, textContent: t(ENDINGS[e.phase]) + (e.total ? `, ${bytes(e.total)}` : "") }),
+      el("span", { className: `state ${e.phase}` }, el("span", { textContent: t(ENDINGS[e.phase]) }),
+        e.total ? el("span", { className: "size", textContent: bytes(e.total) }) : null),
       tools);
   });
   $("history-list").replaceChildren(...(rows.length ? rows
     : [el("li", { className: "empty", textContent: t("Vos transferts terminés apparaîtront ici") })]));
+  renderRecent(history.slice(0, 8));
+}
+function renderRecent(entries) {
+  $("recent").replaceChildren(...(entries.length ? entries.map((e) => {
+    const done = e.phase === "done";
+    const name = nameOf(e) ?? title(e.label);
+    const row = button("", "row", () => done && e.incoming && e.kind === "files" ? call("open_folder", { id: e.id }) : show("history"));
+    row.title = e.peer ? `${name}, ${e.peer}` : name;
+    row.append(icon(e.incoming ? "down" : "up"), el("span", { className: "name", textContent: name }),
+      el("span", { className: e.phase === "failed" ? "size word bad" : done && e.total ? "size" : "size word", textContent: done && e.total ? bytes(e.total) : t(ENDINGS[e.phase]) }));
+    return el("li", {}, row);
+  }) : [el("li", { className: "empty", textContent: t("Aucun transfert") })]));
 }
 
 /* Textes reçus et appareils de confiance */
 let texts = [];
 let devices = [];
 let shown = "";
-const textsSeen = new Set();
 function renderTexts() {
   $("texts").replaceChildren(...texts.map((m) => {
     const actions = el("div", { className: "actions" });
@@ -450,26 +456,29 @@ function renderTexts() {
         await navigator.clipboard.writeText(m.text);
         toast(t("Copié"));
       }));
-    const card = el("article", { className: textsSeen.has(m.id) ? "card" : "card enter" },
-      el("div", { className: "card-head" }, el("span", { className: "title", textContent: t("Texte reçu de {peer}", { peer: m.peer }) })),
-      el("div", { className: "received", textContent: m.text }),
-      actions);
-    textsSeen.add(m.id);
-    return card;
+    return el("article", {},
+      el("div", { className: "card-head" },
+        el("span", { className: "title", textContent: t("Texte reçu de {peer}", { peer: m.peer }) }), actions),
+      el("div", { className: "received", textContent: m.text }));
   }));
 }
+// L'état vient des annonces du réseau local ; hors de ce réseau, un appareil reste joignable par Internet.
+const where = (d) => el("span", { className: d.address ? "size" : "size word", textContent: d.address ?? t(d.nearby ? "Réseau local" : "Hors réseau local") });
+const dot = (on) => el("i", { className: on ? "dot on" : "dot" });
 function renderDevices() {
   $("devices").replaceChildren(...devices.map((d) =>
-    el("li", {}, el("span", { textContent: d.name }), button(t("Oublier"), "quiet", act("forget", { device: d.id })))));
-  $("send-to").hidden = devices.length === 0;
-  $("send-devices").replaceChildren(...devices.map((d) => {
-    const row = button("", "device", async () => {
+    el("li", {}, dot(d.nearby), el("span", { textContent: d.name }), where(d),
+      button(t("Oublier"), "quiet", act("forget", { device: d.id })))));
+  const sorted = [...devices].sort((a, b) => b.nearby - a.nearby);
+  $("send-devices").replaceChildren(...(sorted.length ? sorted.map((d) => {
+    const row = button("", "row", async () => {
       await call("send_to", { device: d.id, ...payload() });
       sent();
     });
-    row.append(icon("monitor"), el("span", { textContent: d.name }));
-    return row;
-  }));
+    row.append(dot(d.nearby), el("span", { className: "name", textContent: d.name }),
+      el("span", { className: "go", textContent: t("Envoyer") }), where(d));
+    return el("li", {}, row);
+  }) : [el("li", { className: "empty", textContent: t("Ajoutez votre autre PC pour lui envoyer sans code") })]));
   updateSend();
 }
 const LIMITS = [0, 1, 5, 10, 25, 50];
@@ -482,29 +491,30 @@ function renderLimits() {
   $("limit").value = current || "0";
 }
 $("limit").onchange = () => call("set_limit", { limit: Number($("limit").value) });
-$("pair").onclick = async () => {
+$("pair").onclick = $("pair-here").onclick = async () => {
   await call("pair");
   show("home");
   refresh();
 };
 
 /* Mise à jour : vérifiée au lancement, puis toutes les six heures. */
-const updateButton = $("update");
 let update = { current: "", available: null };
 function renderUpdate() {
-  updateButton.hidden = Boolean(update.store);
-  updateButton.classList.toggle("ready", update.available !== null);
-  updateButton.title = update.available
-    ? t("Installer la version {version} et redémarrer", { version: update.available })
-    : t("Version {version}, à jour", { version: update.current });
+  const version = update.available;
+  $("update").hidden = !version;
+  $("update").textContent = version ? t("v{version} dispo", { version }) : "";
+  $("update").title = version ? t("Installer la version {version} et redémarrer", { version }) : "";
+  $("check-update").hidden = Boolean(update.store);
+  $("check-update").textContent = version ? t("Installer la version {version} et redémarrer", { version }) : t("Rechercher une mise à jour");
   $("version").textContent = update.current;
+  $("build").textContent = update.current ? `MIT · v${update.current}` : "MIT";
 }
 async function checkUpdate() {
   update = await invoke("check_update");
   renderUpdate();
 }
-updateButton.onclick = async () => {
-  updateButton.disabled = true;
+$("update").onclick = $("check-update").onclick = async () => {
+  $("update").disabled = $("check-update").disabled = true;
   try {
     if (update.available) {
       toast(t("Téléchargement de la mise à jour"));
@@ -517,10 +527,12 @@ updateButton.onclick = async () => {
     // Les messages de l'application sont en français, ceux du réseau ne le sont pas.
     toast(update.available && String(error).startsWith("Terminez") ? t(String(error)) : t("Mise à jour impossible pour le moment"));
   } finally {
-    updateButton.disabled = false;
+    $("update").disabled = $("check-update").disabled = false;
   }
 };
-// Sans réseau, le bouton reste foncé ; un clic réessaie.
+// La version s'affiche même sans réseau.
+window.__TAURI__.app.getVersion().then((version) => { update.current ||= version; renderUpdate(); });
+// Sans réseau, la recherche attend le prochain passage ou un clic.
 const silentCheck = () => checkUpdate().catch(() => {});
 silentCheck();
 setInterval(silentCheck, 6 * 3600 * 1000);
@@ -536,6 +548,7 @@ function applyLanguage() {
   setLanguage(prefs.language);
   translatePage();
   $("language").options[0].textContent = t("Automatique");
+  $("toast").classList.remove("show");
   for (const entry of cards.values()) entry.node.remove();
   cards.clear();
   renderPicked();
@@ -557,6 +570,22 @@ $("language").onchange = () => { save("language", $("language").value); applyLan
 for (const input of document.querySelectorAll('input[name="mode"], input[name="accent"]')) {
   input.checked = prefs[input.name] === input.value;
   input.onchange = () => { save(input.name, input.value); applyTheme(); };
+}
+
+/* Barre d'état */
+function renderStatus(transfers) {
+  const online = navigator.onLine;
+  $("net-dot").classList.toggle("on", online);
+  const running = transfers.filter((x) => x.phase === "running");
+  $("status").classList.toggle("busy", running.length > 0);
+  if (!running.length) {
+    $("status").textContent = `${t("PRÊT")} · ${t(online ? "RÉSEAU LOCAL" : "HORS LIGNE")}`;
+    return;
+  }
+  const speed = (incoming) => running.filter((x) => x.incoming === incoming).reduce((sum, x) => sum + x.speed, 0);
+  $("status").textContent = [[true, "RÉCEPTION"], [false, "ENVOI"]]
+    .filter(([incoming]) => running.some((x) => x.incoming === incoming))
+    .map(([incoming, label]) => `${t(label)} ${bytes(speed(incoming))}/s`).join(" · ");
 }
 
 /* Boucle : rapide pendant un transfert, presque à l'arrêt au repos. */
@@ -585,11 +614,11 @@ async function refresh() {
     if (document.activeElement !== $("limit")) $("limit").value = state.limit;
     if (state.link) {
       show("home");
-      receive();
       setCode(state.link);
       $("join-button").focus();
     }
-    $("dir-path").textContent = state.download_dir;
+    $("dir-path").textContent = $("dir-setting").textContent = state.download_dir;
+    renderStatus(state.transfers);
     if (state.history) {
       history = state.history;
       revision = state.revision;
@@ -610,7 +639,7 @@ async function refresh() {
 // Coller du texte sur l'accueil ouvre directement l'envoi de texte.
 document.addEventListener("paste", (e) => {
   const text = e.clipboardData.getData("text");
-  if ($("home").hidden || $("home").dataset.state !== "idle" || !text) return;
+  if (e.defaultPrevented || $("home").hidden || $("home").dataset.state !== "idle" || !text) return;
   e.preventDefault();
   $("message").value = text.slice(0, $("message").maxLength);
   setMode("text");

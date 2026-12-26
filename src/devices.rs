@@ -4,12 +4,15 @@
 //! chiffrement QUIC la prouve : une invitation d'un inconnu est fermée sans être lue.
 
 use std::io;
+use std::net::IpAddr;
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 use iroh::EndpointId;
 use iroh::endpoint::Connection;
 use iroh::protocol::{AcceptError, ProtocolHandler, Router};
+use iroh_mdns_address_lookup::{DiscoveryEvent, MdnsAddressLookup};
+use n0_future::StreamExt;
 use serde::{Deserialize, Serialize};
 
 use crate::engine::{Engine, Network, Transfer, bind};
@@ -50,9 +53,31 @@ impl ProtocolHandler for Handler {
     }
 }
 
+/// Suit les appareils qui s'annoncent sur le réseau local, tant que l'application vit.
+async fn watch(engine: Weak<Engine>, mdns: MdnsAddressLookup) {
+    let mut events = mdns.subscribe().await;
+    while let Some(event) = events.next().await {
+        let Some(engine) = engine.upgrade() else { return };
+        match event {
+            DiscoveryEvent::Discovered { endpoint_info, .. } => {
+                let addresses: Vec<IpAddr> = endpoint_info.ip_addrs().map(|a| a.ip()).collect();
+                // Une adresse IPv4 du réseau local se lit mieux qu'une IPv6.
+                let private = |a: &&IpAddr| matches!(a, IpAddr::V4(ip) if ip.is_private());
+                let address = addresses.iter().find(private).or(addresses.first()).copied();
+                engine.seen(endpoint_info.endpoint_id, address);
+            }
+            DiscoveryEvent::Expired { endpoint_id } => engine.gone(&endpoint_id),
+            _ => {}
+        }
+    }
+}
+
 /// Ouvre l'écoute des invitations.
 pub(crate) async fn listen(engine: &Arc<Engine>) -> io::Result<Router> {
-    let endpoint = bind(&engine.network, Some(engine.device_key()), true).await?;
+    let (endpoint, mdns) = bind(&engine.network, Some(engine.device_key()), true).await?;
+    if let Some(mdns) = mdns {
+        engine.rt.spawn(watch(Arc::downgrade(engine), mdns));
+    }
     if let Network::Isolated(lookup) = &engine.network {
         lookup.add_endpoint_info(endpoint.addr());
     }

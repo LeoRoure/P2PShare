@@ -3,23 +3,23 @@
 Send files and folders from one PC to another, over the internet or a local network, with a temporary code. - Send files, folders, or a piece of text or a link
 - One code for one recipient, or for several
 - Share links (`p2pshare://CODE`) and QR codes
-- Trusted devices: pair two PCs once, then send without typing a code
+- Trusted devices: pair two PCs once, then send without typing a code. The ones on your local network show up live
 - Optional upload limit
 
-Windows 10 and 11. Available in French, English, Spanish and German, with light and dark themes and five colours (**Settings** tab).
+Windows 10 and 11. Available in French, English, Spanish and German, with dark and light themes and a choice of accent colours (**Settings**).
 
 ## Install
 
 Download `P2PShare-Setup-x.y.z.exe` from the [latest release](https://github.com/LeoRoure/P2PShare/releases/latest) and run it. The installer is not signed with a Windows certificate yet, so SmartScreen shows a warning ("More info", then "Run anyway"). The SHA-256 checksum is published in `SHA256SUMS.txt`.
 
-The **Update** button, top right, takes your theme colour when a new version is available.
+When a new version is out, a link appears at the top right. You can also check from **Settings**.
 
 ## Use
 
 1. Sender: add files or a folder, click **Create a code**, and pass the code on.
 2. Recipient: type the code, click **Join**, check the list, then **Accept and receive**.
 
-Files land in your Downloads folder. Nothing is overwritten.
+Files land in your Downloads folder; click the path at the top to open it, or change it in **Settings**. Nothing is overwritten.
 
 ## How it works
 
@@ -66,3 +66,7 @@ Publishing a version (first bump `version` in `Cargo.toml`):
 ```powershell
 powershell -File scripts\release.ps1 -Notes "What changed"
 ```
+
+## Credits
+
+Interface set in [Geist and Geist Mono](https://github.com/vercel/geist-font) (SIL Open Font License, see `ui/fonts/OFL.txt`), with icons from [Lucide](https://lucide.dev) (ISC).

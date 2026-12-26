@@ -258,11 +258,6 @@ fn main() {
             });
             tauri::async_runtime::block_on(async { engine.start_listening() });
             app.manage(engine);
-            if let Some(window) = app.get_webview_window("main")
-                && matches!(window.theme(), Ok(tauri::Theme::Dark))
-            {
-                window.set_background_color(Some(tauri::window::Color(20, 21, 24, 255)))?;
-            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

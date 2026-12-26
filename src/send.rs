@@ -123,7 +123,7 @@ async fn serve_share(
         i.preview = files.iter().take(50).map(|(_, e)| (e.path.clone(), e.size)).collect();
     });
 
-    let endpoint = bind(&engine.network, Some(keys.secret.clone()), true).await?;
+    let (endpoint, _) = bind(&engine.network, Some(keys.secret.clone()), true).await?;
     let share = Arc::new(Share {
         engine: engine.clone(),
         transfer: t.clone(),

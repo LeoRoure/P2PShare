@@ -10,10 +10,12 @@
     "windows": [
       {
         "title": "P2P Share",
-        "width": 560,
-        "height": 700,
-        "minWidth": 460,
-        "minHeight": 560,
+        "width": 980,
+        "height": 620,
+        "minWidth": 760,
+        "minHeight": 480,
+        "theme": "Dark",
+        "backgroundColor": "#0D0E11",
         "maximizable": false,
         "center": true
       }

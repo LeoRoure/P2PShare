@@ -3562,7 +3562,7 @@ dependencies = [
 
 [[package]]
 name = "p2pshare"
-version = "1.6.0"
+version = "2.0.0"
 dependencies = [
  "argon2",
  "blake3",
@@ -3571,6 +3571,7 @@ dependencies = [
  "hostname",
  "iroh",
  "iroh-mdns-address-lookup",
+ "n0-future",
  "qrcode",
  "serde",
  "serde_json",
